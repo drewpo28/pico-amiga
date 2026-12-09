@@ -46,7 +46,7 @@ static const amiga_row_t *fb;
 typedef struct {
     uint16_t pair[2][4096];                // [line parity][0x0RGB] -> two pin bytes
     uint8_t  tmpl[4][LINE_MAX] __attribute__((aligned(4)));   // blank, vsync, active x2
-    uint16_t line_rgb[AMIGA_OUT_W];        // the output line being rendered
+    uint8_t  lut[2][64];                   // the row's palette as pin bytes: [column parity][index]
 } vga_mem_t;
 // 22 KB: on the PIO HDMI boards it is that scanout's entry window (hdmi_spare()),
 // which lies idle with VGA on the pins.
@@ -61,6 +61,7 @@ static int      dma_data, dma_ctrl;
 static uint32_t line;                      // line whose template the ctrl channel just loaded
 static volatile uint32_t frames;
 static volatile uint32_t lines;            // line advances (line = lines mod V_TOTAL)
+static volatile uint32_t late;             // IRQs that ended after the next line began
 
 // vga.c's vga_bayer4 on a 4-bit channel: level 0..12, low 2-bit value plus how
 // many of the four Bayer positions take the next value up.
@@ -122,12 +123,43 @@ static void __not_in_flash_func(render)(int t, uint32_t l) {
     }
     // Hires / interlace: one pin byte per output pixel, from the 2x2 Bayer
     // pair of that pixel's colour (even columns take its low byte, odd its high).
-    amiga_fb_line(row, out & 1, m->line_rgb);
+    // The row's palette goes through the pair table once, into a byte per index
+    // and column parity, so a pixel is one byte lookup: at 252 MHz a line is
+    // ~8200 cycles, and expanding through amiga_fb_line() and then the pair
+    // table took more than that - the IRQs that piled up behind it were lost,
+    // and with them the line count the sync templates follow.
     uint8_t *d8 = m->tmpl[t] + H_SYNC + H_BP + w->x;
-    const uint16_t *src = m->line_rgb + 2 * w->col;
-    for (int x = 0; x < 2 * w->cols; x += 2) {
-        d8[x]     = (uint8_t)pal[src[x] & 0xFFF];
-        d8[x + 1] = (uint8_t)(pal[src[x + 1] & 0xFFF] >> 8);
+    uint8_t *le = m->lut[0], *lo = m->lut[1];
+    const int n = 2 * w->cols;             // output pixels, from column 2 * w->col
+    if (row->mode == AMIGA_ROW_LACE4) {
+        const uint16_t *rp = row->pal + 16 * (out & 1);
+        for (int i = 0; i < 16; i++) {
+            const uint16_t p = pal[rp[i] & 0xFFF];
+            le[i] = (uint8_t)p; lo[i] = (uint8_t)(p >> 8);
+        }
+        const uint8_t *src = row->px.nib[out & 1] + w->col;   // pixel 2c = high nibble of byte c
+        for (int x = 0; x < n; x += 2) {
+            const uint8_t b = src[x >> 1];
+            d8[x]     = le[b >> 4];
+            d8[x + 1] = lo[b & 15];
+        }
+        return;
+    }
+    for (int i = 0; i < 64; i++) {         // AMIGA_ROW_IDX8
+        const uint16_t p = pal[row->pal[i] & 0xFFF];
+        le[i] = (uint8_t)p; lo[i] = (uint8_t)(p >> 8);
+    }
+    const uint8_t *src = row->px.idx + 2 * w->col;
+    uint32_t *d32 = (uint32_t *)d8;
+    if (((uintptr_t)d8 & 3) == 0 && (n & 3) == 0) {
+        for (int x = 0; x < n; x += 4)
+            d32[x >> 2] = (uint32_t)le[src[x] & 63] | (uint32_t)lo[src[x + 1] & 63] << 8 |
+                          (uint32_t)le[src[x + 2] & 63] << 16 | (uint32_t)lo[src[x + 3] & 63] << 24;
+    } else {
+        for (int x = 0; x < n; x += 2) {
+            d8[x]     = le[src[x] & 63];
+            d8[x + 1] = lo[src[x + 1] & 63];
+        }
     }
 }
 
@@ -145,6 +177,9 @@ static void __not_in_flash_func(dma_irq)(void) {
         t = (next >= VS_FIRST && next <= VS_LAST) ? 1 : 0;
     }
     dma_channel_set_read_addr(dma_ctrl, &tmpl_ptr[t], false);
+    // The next line has begun already: one more and an IRQ is lost, the line
+    // count slips and the sync with it (the PERF line's "late").
+    if (dma_hw->intr & (1u << dma_ctrl)) late++;
 }
 
 void vga_start(const amiga_row_t *framebuffer) {
@@ -183,7 +218,17 @@ void vga_start(const amiga_row_t *framebuffer) {
     sm_config_set_fifo_join(&c, PIO_FIFO_JOIN_TX);
     sm_config_set_out_shift(&c, true, true, 32);
     sm_config_set_out_pins(&c, VGA_BASE_PIN, 8);
-    sm_config_set_clkdiv(&c, (float)clock_get_hz(clk_sys) / (float)vt->pixel_hz);
+    // The divider in 1/256 steps, rounded to a step that makes a line a whole
+    // number of clk_sys cycles (as pico-speccy's 1/16 does for its 880): a
+    // fractional divider stretches some pixels by a cycle, and unless the pattern
+    // starts each line at the same place it wanders down the screen in waves
+    // (27 MHz at 252: 9.33 -> 9.3125, 27.06 MHz).
+    {
+        const uint32_t step = 256u / (1u << (__builtin_ctz(H_TOTAL) < 8 ? __builtin_ctz(H_TOTAL) : 8));
+        const uint64_t d256 = ((uint64_t)clock_get_hz(clk_sys) * 256u + vt->pixel_hz / 2) / vt->pixel_hz;
+        const uint32_t q = (uint32_t)((d256 + step / 2) / step * step);
+        sm_config_set_clkdiv_int_frac8(&c, q >> 8, (uint8_t)(q & 0xFF));
+    }
     pio_sm_init(VPIO, sm, offset, &c);
     pio_sm_set_enabled(VPIO, sm, true);
 
@@ -220,3 +265,4 @@ uint32_t vga_frames(void) { return frames; }
 // Framebuffer row 0 is on line y of the window (0 at 720x576 and 640x480).
 uint32_t vga_lines(void) { return lines - (uint32_t)video_window()->y; }
 uint32_t vga_frame_lines(void) { return pace_lines; }
+uint32_t vga_late_lines(void) { return late; }

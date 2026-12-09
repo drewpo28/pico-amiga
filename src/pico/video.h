@@ -61,3 +61,4 @@ void vga_start(const amiga_row_t *framebuffer);
 uint32_t vga_frames(void);
 uint32_t vga_lines(void);
 uint32_t vga_frame_lines(void);
+uint32_t vga_late_lines(void);
