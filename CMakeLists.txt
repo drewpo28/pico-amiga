@@ -105,8 +105,9 @@ pico_generate_pio_header(pico-amiga ${CMAKE_CURRENT_LIST_DIR}/src/pico/drivers/a
 # docs/frank-sdk/video-v2.md): its scanout and line builder in place of
 # video_hstx.c, its HDMI audio ring in place of hdmi_audio.c (src/pico/video_frank.c).
 # Only the video library and the board header are taken; clocks, PSRAM and the
-# linker script stay ours for now.  PICO_PC first (the bench); MURM2 on request.
-if(CARRIER STREQUAL "PICO_PC")
+# linker script stay ours for now.  On by default for the HSTX boards (MURM2 is
+# the bench: m2p2); -DVIDEO_FRANK=OFF builds video_hstx.c for the A/B.
+if(VIDEO STREQUAL "HSTX")
     set(_video_frank_default ON)
 else()
     set(_video_frank_default OFF)

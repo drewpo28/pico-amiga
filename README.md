@@ -42,8 +42,8 @@ The 68000 and the 68EC020 are [Musashi](https://github.com/kstenerud/Musashi);
 | Board | `-DBOARD=` | Video |
 |---|---|---|
 | Murmulator 1.x | `MURM` | PIO |
-| Murmulator 2.0 | `MURM2` (default) | HSTX |
-| Olimex RP2040-PICO-PC + Pico 2 | `PICO_PC` | HSTX through frank-sdk's driver (`external/frank-sdk`, a submodule: `git submodule update --init`; red and green lanes swapped) |
+| Murmulator 2.0 | `MURM2` (default) | HSTX through frank-sdk's driver (`external/frank-sdk`, a submodule: `git submodule update --init`) |
+| Olimex RP2040-PICO-PC + Pico 2 | `PICO_PC` | HSTX through frank-sdk's driver (red and green lanes swapped) |
 | Pimoroni Pico DV Demo Base + Pico Plus 2 | `PICO_DV` | PIO (SD on PIO SPI) |
 | Waveshare RP2350-PiZero | `ZERO2` | PIO |
 
