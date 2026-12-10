@@ -92,7 +92,9 @@ enum SettingFlags : uint16_t {
     /* Devices > Floppy drives > Speed, Warp while loading; Options > Warp (session only) */ \
     X(SET_FLOPPY_SPEED, AC_LIVE, 0,                            get_flspeed,   put_flspeed,   hook_sound) \
     X(SET_WARP_LOAD,   AC_PURE, 0,                             get_warpload,  put_warpload,  nullptr) \
-    X(SET_WARP,        AC_PURE, 0,                             get_warp,      put_warp,      nullptr)
+    X(SET_WARP,        AC_PURE, 0,                             get_warp,      put_warp,      nullptr) \
+    /* Devices > Input > Keyboard as mouse (Win+M): input.cpp reads it every frame */ \
+    X(SET_KEY_MOUSE,   AC_PURE, 0,                             get_keymouse,  put_keymouse,  nullptr)
 
 #define NM_X_ENUM(id, cls, flags, g, p, h) id,
 enum SettingId : uint16_t {

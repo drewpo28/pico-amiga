@@ -456,7 +456,19 @@ static int describeOther(uint16_t setting, int32_t v, DescLine* out, int max) {
             n = rule(out, n, max, "Arrows are keys; use a");
             n = rule(out, n, max, "pad for joystick 2");
         }
-        n = rule(out, n, max, "Ctrl+J switches it");
+        n = rule(out, n, max, "Win+J switches it");
+        break;
+    case SET_KEY_MOUSE:
+        if (v) {
+            n = rule(out, n, max, "Keypad 8 2 4 6 (and the");
+            n = rule(out, n, max, "diagonals) move the");
+            n = rule(out, n, max, "mouse; 0 / 5 left, . /");
+            n = rule(out, n, max, "Enter right button");
+        } else {
+            n = rule(out, n, max, "The keypad is the");
+            n = rule(out, n, max, "Amiga's keypad");
+        }
+        n = rule(out, n, max, "Win+M switches it");
         break;
     case SET_MOUSE_SENS:
         n = rule(out, n, max, "1:1 as the USB mouse");

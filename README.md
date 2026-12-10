@@ -86,7 +86,7 @@ describes each mode beside the list.
 
 The folder was `/amiga` before: a card with `/amiga` and no `/pico-amiga` has it renamed at the next boot (the settings' paths follow).
 
-A CD image (`.iso`, `.cue`) opened with Win+F5 or Devices > CD drive runs on the CD32: the machine is switched to it when it is another. The CD32 has no floppy drive: Devices > Floppy drives is not there, and a disk left in DF0 waits for the next floppy machine. The pad (port 2): a NES / SNES pad or a USB / XInput one, each control given its action in Devices > Input > Pad buttons (A red - the joystick's fire on every machine, B blue - the second fire button, X green, Y yellow, the shoulders reverse / forward, Start play); Devices > Input > Keyboard keys gives the same actions to keys (the cursor keys, Left Ctrl red, Right Ctrl blue by default), used while Keyboard as joystick is on (Ctrl+J).
+A CD image (`.iso`, `.cue`) opened with Win+F5 or Devices > CD drive runs on the CD32: the machine is switched to it when it is another. The CD32 has no floppy drive: Devices > Floppy drives is not there, and a disk left in DF0 waits for the next floppy machine. The pad (port 2): a NES / SNES pad or a USB / XInput one, each control given its action in Devices > Input > Pad buttons (A red - the joystick's fire on every machine, B blue - the second fire button, X green, Y yellow, the shoulders reverse / forward, Start play); Devices > Input > Keyboard keys gives the same actions to keys (the cursor keys, Left Ctrl red, Right Ctrl blue by default), used while Keyboard as joystick is on (Win+J). Keyboard as mouse (Win+M, Devices > Input) moves the port 1 mouse with the keypad: 8 2 4 6 and the diagonals 7 9 1 3, faster the longer they are held; 0 and 5 the left button, . and Enter the right one.
 
 A Kickstart picked from the card (Machine > Custom ROM) can have a 512 KB
 `ext.rom` beside it (AROS needs one). An `.m3u` is a list of disk files, one per
@@ -121,6 +121,8 @@ F1-F10 are the Amiga's. The rest follow WinUAE and pico-speccy:
 | Win+F2 | warp: as fast as the board goes, without sound (Options > Warp) |
 | Win+F5 | open a file: a disk (F5 picks DF0-DF3, F1 shows what is on it, F9 makes a blank ADF), an `.m3u` set or a Kickstart |
 | Win+F8 | performance band, with the drive's track and sector |
+| Win+J | keyboard as joystick: the cursor keys and Ctrl (Devices > Input) |
+| Win+M | keyboard as mouse: the keypad (Devices > Input) |
 | Win+F1 | system info: board, memory, temperature |
 
 Devices > Input has the cursor keys as a joystick, the mouse speed and buttons.

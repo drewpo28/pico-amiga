@@ -12,8 +12,9 @@
 //     game port 2; cursor keys are not passed on as keys while CursorAsJoy is on
 //   - the HID mouse -> port 1 mouse
 // Hotkeys (WinUAE's layout): F12 opens the menu (ui/, from pico-speccy), Ctrl+F12
-// the DF0 disk browser, Shift+F12 resets the Amiga; Ctrl+J toggles CursorAsJoy (as
-// on pico-speccy). F11 resets the Amiga too, Win+F11 reboots the board (asked;
+// the DF0 disk browser, Shift+F12 resets the Amiga; Win+J toggles CursorAsJoy
+// (pico-speccy's Ctrl+J: Ctrl+J reached the Amiga too), Win+M KeyAsMouse (the
+// keypad as the port 1 mouse). F11 resets the Amiga too, Win+F11 reboots the board (asked;
 // pico-speccy's F12). Win+F1 is the System info page (pico-speccy's Alt+F1: Alt is
 // the Amiga's), Win+F5 the Open file browser (pico-speccy's F5; it opens snapshots
 // too: pico-speccy's F2 has no key here), Win+F3 / Win+F4 the snapshot slots
@@ -77,10 +78,7 @@ void joyPushData(fabgl::VirtualKey virtualKey, bool down) {
 }
 
 void kbdPushData(fabgl::VirtualKey virtualKey, bool down) {
-    static bool ctrl;
-    if (virtualKey == fabgl::VirtualKey::VK_LCTRL || virtualKey == fabgl::VirtualKey::VK_RCTRL) ctrl = down;
     if (down) {
-        if (ctrl && virtualKey == fabgl::VirtualKey::VK_J) Config::CursorAsJoy = !Config::CursorAsJoy;
         if (last_key_pressed != virtualKey &&
             last_key_pressed != fabgl::VirtualKey::VK_MENU_UP &&
             last_key_pressed != fabgl::VirtualKey::VK_MENU_DOWN) {
@@ -480,6 +478,50 @@ const char *joymap_key_name(uint16_t vk, char out[16]) {
     return out;
 }
 
+// Keyboard as mouse (Config::KeyAsMouse, Win+M): the keypad drives the port 1
+// mouse - 8 2 4 6 and the diagonals 7 9 1 3 move it, faster the longer they are
+// held; 0 and 5 are the left button, . and Enter the right one.  Without NumLock
+// a PS/2 keypad sends its second meaning (KP_UP for 8, ...): both are taken.
+// Such keys do not reach the Amiga while it is on.
+using fabgl::VirtualKey;
+static bool kp_down(VirtualKey a, VirtualKey b) { return kbd.isVKDown(a) || kbd.isVKDown(b); }
+static bool mouse_key(VirtualKey vk) {
+    switch (vk) {
+    case VirtualKey::VK_KP_0: case VirtualKey::VK_KP_1: case VirtualKey::VK_KP_2: case VirtualKey::VK_KP_3:
+    case VirtualKey::VK_KP_4: case VirtualKey::VK_KP_5: case VirtualKey::VK_KP_6: case VirtualKey::VK_KP_7:
+    case VirtualKey::VK_KP_8: case VirtualKey::VK_KP_9: case VirtualKey::VK_KP_PERIOD: case VirtualKey::VK_KP_ENTER:
+    case VirtualKey::VK_KP_INSERT: case VirtualKey::VK_KP_END: case VirtualKey::VK_KP_DOWN: case VirtualKey::VK_KP_PAGEDOWN:
+    case VirtualKey::VK_KP_LEFT: case VirtualKey::VK_KP_CENTER: case VirtualKey::VK_KP_RIGHT: case VirtualKey::VK_KP_HOME:
+    case VirtualKey::VK_KP_UP: case VirtualKey::VK_KP_PAGEUP: case VirtualKey::VK_KP_DELETE:
+        return true;
+    default:
+        return false;
+    }
+}
+// The keypad's move this frame and its buttons (KeyAsMouse).
+static void keypad_mouse(int *dx, int *dy, bool *lmb, bool *rmb) {
+    static uint8_t held;                         // frames a direction has been held
+    *dx = *dy = 0;
+    *lmb = *rmb = false;
+    if (!Config::KeyAsMouse) { held = 0; return; }
+    const bool k7 = kp_down(VirtualKey::VK_KP_7, VirtualKey::VK_KP_HOME), k8 = kp_down(VirtualKey::VK_KP_8, VirtualKey::VK_KP_UP);
+    const bool k9 = kp_down(VirtualKey::VK_KP_9, VirtualKey::VK_KP_PAGEUP), k4 = kp_down(VirtualKey::VK_KP_4, VirtualKey::VK_KP_LEFT);
+    const bool k6 = kp_down(VirtualKey::VK_KP_6, VirtualKey::VK_KP_RIGHT), k1 = kp_down(VirtualKey::VK_KP_1, VirtualKey::VK_KP_END);
+    const bool k2 = kp_down(VirtualKey::VK_KP_2, VirtualKey::VK_KP_DOWN), k3 = kp_down(VirtualKey::VK_KP_3, VirtualKey::VK_KP_PAGEDOWN);
+    const int x = (k6 || k9 || k3) - (k4 || k7 || k1), y = (k2 || k1 || k3) - (k8 || k7 || k9);
+    if (x || y) {
+        // 1 count a frame at first (a lowres pixel: fine placing), 12 after ~1 s.
+        const int speed = held < 8 ? 1 : held < 50 ? 1 + (held - 8) / 4 : 12;
+        if (held < 255) held++;
+        *dx = x * speed;
+        *dy = y * speed;
+    } else {
+        held = 0;
+    }
+    *lmb = kp_down(VirtualKey::VK_KP_0, VirtualKey::VK_KP_INSERT) || kp_down(VirtualKey::VK_KP_5, VirtualKey::VK_KP_CENTER);
+    *rmb = kp_down(VirtualKey::VK_KP_PERIOD, VirtualKey::VK_KP_DELETE) || kbd.isVKDown(VirtualKey::VK_KP_ENTER);
+}
+
 // A key the map uses while the keyboard is the joystick: the Amiga does not get it.
 static bool joy_key(fabgl::VirtualKey vk) {
     const uint16_t n = joymap_key_norm((uint16_t)vk);
@@ -523,6 +565,16 @@ void input_frame(void) {
             }
             continue;
         }
+        // Win+J: keyboard as joystick, Win+M: keyboard (keypad) as mouse; the
+        // letter does not reach the Amiga (Win does: its left Amiga key).
+        if ((item.vk == fabgl::VirtualKey::VK_J || item.vk == fabgl::VirtualKey::VK_M) &&
+            (kbd.isVKDown(fabgl::VirtualKey::VK_LGUI) || kbd.isVKDown(fabgl::VirtualKey::VK_RGUI))) {
+            if (item.down) {
+                if (item.vk == fabgl::VirtualKey::VK_J) Config::CursorAsJoy = !Config::CursorAsJoy;
+                else                                    Config::KeyAsMouse = !Config::KeyAsMouse;
+            }
+            continue;
+        }
         // Win+F2: warp on / off (Options > Warp; main.c).
         if (item.vk == fabgl::VirtualKey::VK_F2 && item.down &&
             (kbd.isVKDown(fabgl::VirtualKey::VK_LGUI) || kbd.isVKDown(fabgl::VirtualKey::VK_RGUI))) {
@@ -562,6 +614,7 @@ void input_frame(void) {
             continue;
         }
         if (Config::CursorAsJoy && joy_key(item.vk)) continue;
+        if (Config::KeyAsMouse && mouse_key(item.vk)) continue;
         uint8_t code = vk_to_amiga(item.vk);
         if (code != AK_NONE) send_amiga_key(code, item.down);
     }
@@ -585,7 +638,10 @@ void input_frame(void) {
     // Port 1 mouse: hid_app.cpp accumulates Mouse::x / y (y up-positive).
     static int32_t last_x, last_y;
     const int32_t x = Mouse::x, y = Mouse::y;
-    amiga_mouse(x - last_x, last_y - y, Mouse::buttonL, Mouse::buttonR);
+    int kx, ky;
+    bool kl, kr;
+    keypad_mouse(&kx, &ky, &kl, &kr);
+    amiga_mouse(x - last_x + kx, last_y - y + ky, Mouse::buttonL || kl, Mouse::buttonR || kr);
     last_x = x; last_y = y;
 }
 

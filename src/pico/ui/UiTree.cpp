@@ -654,12 +654,19 @@ static void page_hotkeys() {
         "Alt+Win+F4  Save to the current quick slot\n"
         "Win+F8      Performance band (with the drive's track and\n"
         "            sector): summary, breakdown, off\n"
-        "Ctrl+J      Keyboard as joystick on/off\n"
+        "Win+F2      Warp: as fast as the board goes, no sound\n"
+        "Win+J       Keyboard as joystick on/off\n"
+        "Win+M       Keyboard as mouse (the keypad) on/off\n"
         "F1..F10     Amiga function keys\n"
         "\n"
         "Joystick (game port 2) while the keyboard is one:\n"
         "  Cursor keys   directions\n"
         "  Left Ctrl     fire (red), Right Ctrl blue\n"
+        "\n"
+        "Mouse (port 1) while the keypad is one:\n"
+        "  8 2 4 6, 7 9 1 3   move (faster when held)\n"
+        "  0, 5              left button\n"
+        "  . , Enter         right button\n"
         "\n"
         "Amiga keys on a PC keyboard:\n"
         "  Win / PgDn / PgUp   left / left / right Amiga\n"
@@ -1002,7 +1009,7 @@ static const Node kDisks[] = {
 static const Node kInterface[] = {
     NM_RADIO("Theme",        SET_UI_THEME,     opt_theme,     nullptr),
     NM_RADIO("Corners",      SET_UI_ROUNDED,   opt_corners,   nullptr),
-    NM_RADIO("VGA colours",  SET_UI_VGA_SOLID, opt_vga_solid, nullptr),
+    NM_RADIO("VGA colours",  SET_UI_VGA_SOLID, opt_vga_solid, video_is_vga),
 };
 
 static const Node kAudio[] = {
@@ -1086,6 +1093,7 @@ static const Node kInput[] = {
     NM_PAGE ("Pad buttons",             joyPadPage,  nullptr),
     NM_BOOL ("Keyboard as joystick",    SET_CURSOR_JOY, nullptr),
     NM_PAGE ("Keyboard keys",           joyKeysPage, nullptr),
+    NM_BOOL ("Keyboard as mouse",       SET_KEY_MOUSE, nullptr),
     NM_RADIO("Mouse speed",             SET_MOUSE_SENS, opt_mouse_sens, nullptr),
     NM_RADIO("Swap mouse buttons",      SET_MOUSE_SWAP, opt_mouse_swap, nullptr),
 };

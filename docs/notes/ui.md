@@ -167,7 +167,7 @@
   extra buttons too, input_devices.cpp) an action JOY_A_*: a direction, one of the
   CD32 pad's seven buttons, or none. Config::joykey[12] gives each action a key
   (a fabgl VK, letters as lower case), used while Keyboard as joystick is on
-  (Config::CursorAsJoy, Ctrl+J): such a key no longer reaches the Amiga. input_frame
+  (Config::CursorAsJoy, Win+J; Ctrl+J before, which reached the Amiga too): such a key no longer reaches the Amiga. input_frame
   ORs both into amiga_joystick (red = fire) and amiga_cd32_pad; off a CD32 blue is
   the second fire button (POTGOR DATRY). Both in storage.nvs as "joydef" /
   "joykey" lists. Devices > Input > Pad buttons / Keyboard keys are pico-speccy's

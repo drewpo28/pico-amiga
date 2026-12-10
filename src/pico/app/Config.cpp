@@ -16,6 +16,7 @@ uint8_t  Config::secondJoy    = 0;
 uint16_t Config::mouse_sens   = 256;
 uint8_t  Config::mouse_swap   = 2;
 bool     Config::CursorAsJoy  = true;
+bool     Config::KeyAsMouse   = false;
 uint8_t  Config::ui_theme     = 0;
 bool     Config::ui_rounded   = true;
 bool     Config::ui_vga_solid = true;
@@ -152,6 +153,7 @@ void Config::load() {
     nvs_get_u16("mouse_sens",    mouse_sens,   sts);
     nvs_get_u8 ("mouse_swap",    mouse_swap,   sts);
     nvs_get_b  ("cursor_as_joy", CursorAsJoy,  sts);
+    nvs_get_b  ("key_as_mouse",  KeyAsMouse,   sts);
     nvs_get_u8 ("ui_theme",      ui_theme,     sts);
     nvs_get_b  ("ui_rounded",    ui_rounded,   sts);
     nvs_get_b  ("ui_vga_solid",  ui_vga_solid, sts);
@@ -290,6 +292,7 @@ bool Config::save() {
     nvs_set_i(buf, "mouse_sens",    mouse_sens);
     nvs_set_i(buf, "mouse_swap",    mouse_swap);
     nvs_set_b(buf, "cursor_as_joy", CursorAsJoy);
+    nvs_set_b(buf, "key_as_mouse",  KeyAsMouse);
     nvs_set_i(buf, "ui_theme",      ui_theme);
     nvs_set_b(buf, "ui_rounded",    ui_rounded);
     nvs_set_b(buf, "ui_vga_solid",  ui_vga_solid);

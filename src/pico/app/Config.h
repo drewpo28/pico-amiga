@@ -14,7 +14,8 @@ public:
     static uint8_t  secondJoy;      // 1: pad 1 does not drive joystick 1
     static uint16_t mouse_sens;     // Q8 multiplier on HID counts (256 = 1:1)
     static uint8_t  mouse_swap;     // 0 off, 1 on, 2 auto (first single press decides)
-    static bool     CursorAsJoy;    // cursor keys + Ctrl drive joystick 1
+    static bool     CursorAsJoy;    // cursor keys + Ctrl drive joystick 1 (Win+J)
+    static bool     KeyAsMouse;     // the keypad drives the port 1 mouse (Win+M, input.cpp keypad_mouse)
 
     // Interface (the menu's look)
     static uint8_t  ui_theme;       // 0 Slate, 1 ZX Spectrum

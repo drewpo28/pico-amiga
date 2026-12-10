@@ -31,6 +31,7 @@ namespace nm {
     static void    put_##name(int32_t v) { Config::field = (type)v; }
 
 NM_BOOL_ACCESS(cursorjoy, CursorAsJoy)
+NM_BOOL_ACCESS(keymouse,  KeyAsMouse)
 NM_INT_ACCESS (mswap,     mouse_swap, uint8_t)
 NM_INT_ACCESS (msens,     mouse_sens, uint16_t)
 NM_INT_ACCESS (theme,     ui_theme,   uint8_t)
