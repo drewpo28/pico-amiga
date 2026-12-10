@@ -140,8 +140,8 @@ elseif(VIDEO_FRANK)
     if(CARRIER STREQUAL "PICO_PC")
         # PICO_PC's connector wires the red and green pairs the other way round
         # (video_hstx.c's lane_bit, pico-speccy's HDMI_PINMAP_SWAP_RG): the pairs
-        # from GPIO12 are clock, blue, red, green, N first.  frank-sdk's own
-        # boards/pc.yaml has the M2 order: an open point for its bench.
+        # from GPIO12 are clock, blue, red, green, N first, as frank-sdk's
+        # boards/pc.yaml (video.hdmi.pairs) says too.
         target_compile_definitions(pico-amiga PRIVATE FRANK_VIDEO_HDMI_HAS_PAIRS=1
             FRANK_VIDEO_HDMI_PAIR0_LANE=3 FRANK_VIDEO_HDMI_PAIR0_PFIRST=0
             FRANK_VIDEO_HDMI_PAIR1_LANE=0 FRANK_VIDEO_HDMI_PAIR1_PFIRST=0
