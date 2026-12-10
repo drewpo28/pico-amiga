@@ -82,7 +82,17 @@ enum SettingFlags : uint16_t {
     /* Options > Overclock > SD card high speed: sdcard_set_high_speed, live both ways */ \
     X(SET_SD_HS,       AC_LIVE, 0,                             get_sdhs,      put_sdhs,      hook_sdhs) \
     /* Video > Output > Colour (VGA): vga_set_colour, live */ \
-    X(SET_VGA_COLOUR,  AC_LIVE, F_PREVIEW,                     get_vgacolour, put_vgacolour, hook_vgacolour)
+    X(SET_VGA_COLOUR,  AC_LIVE, F_PREVIEW,                     get_vgacolour, put_vgacolour, hook_vgacolour) \
+    /* Video > Picture > Scanlines: video_scanlines, live */ \
+    X(SET_SCANLINES,   AC_LIVE, F_PREVIEW,                     get_scanlines, put_scanlines, hook_hpos) \
+    /* Audio > Filter, Stereo separation, Drive sound: the core's output stage, live */ \
+    X(SET_AUDIO_FILTER, AC_LIVE, F_PREVIEW,                    get_afilter,   put_afilter,   hook_sound) \
+    X(SET_STEREO_SEP,  AC_LIVE, F_PREVIEW,                     get_stereosep, put_stereosep, hook_sound) \
+    X(SET_DRIVE_SOUND, AC_LIVE, F_PREVIEW,                     get_drivesnd,  put_drivesnd,  hook_sound) \
+    /* Devices > Floppy drives > Speed, Warp while loading; Options > Warp (session only) */ \
+    X(SET_FLOPPY_SPEED, AC_LIVE, 0,                            get_flspeed,   put_flspeed,   hook_sound) \
+    X(SET_WARP_LOAD,   AC_PURE, 0,                             get_warpload,  put_warpload,  nullptr) \
+    X(SET_WARP,        AC_PURE, 0,                             get_warp,      put_warp,      nullptr)
 
 #define NM_X_ENUM(id, cls, flags, g, p, h) id,
 enum SettingId : uint16_t {

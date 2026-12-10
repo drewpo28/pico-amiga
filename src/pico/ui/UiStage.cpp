@@ -127,6 +127,13 @@ NM_BOOL_ACCESS(frameskip, frame_skip)
 NM_BOOL_ACCESS(sdhs,      sd_high_speed)
 NM_INT_ACCESS (vgacolour, vga_colour, uint8_t)
 static bool hook_vgacolour(int32_t, int32_t) { vga_set_colour(Config::vga_colour); return true; }
+NM_INT_ACCESS (scanlines, scanlines,  uint8_t)
+NM_INT_ACCESS (afilter,   audio_filter, uint8_t)
+NM_INT_ACCESS (stereosep, stereo_sep, uint8_t)
+NM_INT_ACCESS (drivesnd,  drive_sound, uint8_t)
+NM_INT_ACCESS (flspeed,   floppy_speed, uint8_t)
+NM_BOOL_ACCESS(warpload,  warp_load)
+NM_BOOL_ACCESS(warp,      warp)
 static bool hook_sdhs(int32_t, int32_t) { settings_apply_sd(); return true; }
 NM_INT_ACCESS (pslot,     persist_slot, uint8_t)
 // Video > Output > Mode edits the mode of the display in use.

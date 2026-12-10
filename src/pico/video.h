@@ -28,6 +28,19 @@ extern video_window_t video_cur_window;
 static inline const video_timing_t *video_timing(void) { return &video_cur_timing; }
 static inline const video_window_t *video_window(void) { return &video_cur_window; }
 
+// Video > Picture > Scanlines (Config::scanlines): each framebuffer row is two
+// output lines, and with this the second is darker - VIDEO_SCAN_LIGHT to 3/4,
+// VIDEO_SCAN_DARK to half.  An interlaced row (AMIGA_ROW_LACE4: each line its
+// own field) is left alone.  Read by the scanout line by line: live.
+enum { VIDEO_SCAN_OFF, VIDEO_SCAN_LIGHT, VIDEO_SCAN_DARK };
+extern volatile uint8_t video_scanlines;
+// A 0x0RGB colour (or two, one in each half of a word) on such a line: each
+// nibble less a quarter, or halved - no borrow crosses a nibble.
+static inline uint32_t video_dim(uint32_t c, int s) {
+    return s == VIDEO_SCAN_DARK ? (c >> 1) & 0x07770777u
+         : s == VIDEO_SCAN_LIGHT ? c - ((c >> 2) & 0x03330333u) : c;
+}
+
 // Start scanout. Call on the core that will own the DMA IRQ (core 1).  HDMI also
 // carries the sound in its data islands, fed by audio_out.c's tick (hdmi_audio.c).
 void video_start(const amiga_row_t *framebuffer);

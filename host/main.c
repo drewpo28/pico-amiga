@@ -33,6 +33,9 @@
 // until AGA is emulated.  --aga: the AGA chipset (Alice + Lisa, being built).
 // --load-test 1: the A1200 headroom test's CPU x2 (amiga_set_load_test), 2: and 8 planes,
 // 3: CPU x3, 4: and 8 planes.
+// --filter T: amiga_set_audio_filter (0 auto, 1 A500, 2 A1200, 3 off); --sep P: the
+// stereo separation in percent; --drive-sound L: the drive's noise (0-3);
+// --floppy-speed M: amiga_set_floppy_speed (1, 2, 4, 8).
 // --state-save N:file writes the core's snapshot (amiga_state_save) after frame N;
 // --state-load file starts from one instead of the reset (same ROM, model, disks).
 #include <stdio.h>
@@ -411,6 +414,7 @@ int main(int argc, char **argv) {
     int chip_bus = -1;                                 // --chip-bus / --fast-bus; default: on with --a1200
     bool skip_odd = false, skip_field = false, bus_auto = false;
     int fast_thr = 0;
+    int filter = -1, sep = -1, drive_sound = -1, floppy_speed = -1;
     int skip_rand = 0;                                 // --skip-rand P: P% of the frames not drawn, in runs of up to 4 (as the board's lateness skips)
     int bus_fetch8 = 6, bus_cost8 = 16;
     const char *hist_path = NULL, *pchist_path = NULL;
@@ -460,6 +464,10 @@ int main(int argc, char **argv) {
         else if (!strcmp(a, "--skip-rand") && v) { skip_rand = atoi(v); i++; }
         else if (!strcmp(a, "--bus-auto")) bus_auto = true;     // amiga_set_chip_bus_auto
         else if (!strcmp(a, "--fast-thr") && v) { fast_thr = atoi(v); i++; }   // amiga_set_fast_throttle (eighths of a clock)
+        else if (!strcmp(a, "--filter") && v) { filter = atoi(v); i++; }
+        else if (!strcmp(a, "--sep") && v) { sep = atoi(v); i++; }
+        else if (!strcmp(a, "--drive-sound") && v) { drive_sound = atoi(v); i++; }
+        else if (!strcmp(a, "--floppy-speed") && v) { floppy_speed = atoi(v); i++; }
         else if (!strcmp(a, "--bus-tune") && v) { sscanf(v, "%d,%d", &bus_fetch8, &bus_cost8); i++; }   // amiga_set_chip_bus_params
         else if (!strcmp(a, "--hist") && v) { hist_path = v; i++; }
         else if (!strcmp(a, "--pchist") && v) { pchist_path = v; i++; }   // the 64 hottest PCs (instructions run) at the end
@@ -530,6 +538,10 @@ int main(int argc, char **argv) {
     amiga_set_chip_bus_params(bus_fetch8, bus_cost8);
     amiga_set_chip_bus_auto(bus_auto);
     amiga_set_fast_throttle((unsigned)fast_thr);
+    if (filter >= 0) amiga_set_audio_filter(filter);
+    if (sep >= 0) amiga_set_stereo_sep(sep);
+    if (drive_sound >= 0) amiga_set_drive_sound(drive_sound);
+    if (floppy_speed > 0) amiga_set_floppy_speed(floppy_speed);
     if (pchist_path) { extern unsigned int *amiga_pc_hist; amiga_pc_hist = calloc(1u << 20, sizeof *amiga_pc_hist); }
     if (render_thread_on) {
         pthread_t th;

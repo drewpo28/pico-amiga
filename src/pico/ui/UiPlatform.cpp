@@ -80,6 +80,7 @@ extern "C" void ui_video_mode_confirm(void) {
 extern "C" void settings_apply_video(void) {
     video_set_hpos(Config::hpos);
     if (video_is_vga()) vga_set_colour(Config::vga_colour);
+    video_scanlines = Config::scanlines;
     amiga_set_fb_x0(Config::hpos ? AMIGA_FB_X0_WIDE : AMIGA_FB_X0_CENTRE);
     amiga_set_vcentre(Config::vcentre);
     amiga_render_async(true);            // Denise's rendering shared with core 1, always
@@ -104,7 +105,26 @@ extern "C" void settings_apply_sound(void) {
     // HDMI carries the sound only when picked: DVI monitors do not work with
     // sound in the signal, so Auto leaves it off.
     hdmi_audio_set_enabled(settings_audio_out() == 3);
+    // Audio > Filter / Stereo separation / Drive sound, and the floppy's speed
+    // (Devices > Floppy drives): the core's, kept across its resets.
+    amiga_set_audio_filter(Config::audio_filter);
+    amiga_set_stereo_sep(Config::stereo_sep);
+    amiga_set_drive_sound(Config::drive_sound);
+    amiga_set_floppy_speed(Config::floppy_speed);
 }
+
+// Warp (main.c, every frame): Options > Warp / Win+F2, or Devices > Floppy drives >
+// Warp while loading with a disk transfer in the last half second of Amiga time.
+// Not the motor alone: games leave it on after loading (IK+ played its demo in
+// warp).
+extern "C" bool settings_warp(void) {
+    if (Config::warp) return true;
+    if (!Config::warp_load) return false;
+    amiga_floppy_t st;
+    amiga_floppy_status(&st);
+    return st.drive >= 0 && st.motor && (st.dma || st.idle < 25);
+}
+extern "C" void settings_toggle_warp(void) { Config::warp = !Config::warp; }
 
 namespace OSD {
 

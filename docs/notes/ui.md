@@ -28,6 +28,31 @@
   /.config/pico-amiga/<board tag>/storage.nvs). Check menu changes on the PC host:
   `PICO_AMIGA_KEYS=150:F12,200:Down,...` presses keys at output frames.
 
+## Scanlines, the audio output stage, warp
+
+- Video > Picture > Scanlines (Config::scanlines -> video.h `video_scanlines`, live):
+  the second output line of a framebuffer row to 3/4 or 1/2 (`video_dim`, per
+  nibble), never on an AMIGA_ROW_LACE4 row (both lines are fields). HSTX makes it
+  from the first line's buffer (cheaper than expanding again); PIO HDMI builds the
+  line with `tl_active(.., dim)` instead of copying the first one's numbers - the
+  dim is applied where an entry is encoded, so core 1 builds every picture line
+  (twice the line building of PICO_DV while it is on: watch PERF's `enc`); VGA dims
+  before its dither tables. The PC host shows it too. Unmeasured on the board.
+- Audio > Filter / Stereo separation / Drive sound (Config::audio_filter,
+  stereo_sep, drive_sound -> amiga_set_audio_filter / _stereo_sep /
+  _drive_sound, settings_apply_sound): the core's output stage in paula.c, integer
+  (Q14) at 31300 Hz; the LED filter follows CIA-A PRA bit 1 (cia_led). Auto =
+  the A500's (RC 4.4 kHz + LED) on OCS/ECS, the A1200's (LED only) on AGA. The
+  drive's noise is synthesized in floppy.c (no samples). The bench has `--filter
+  --sep --drive-sound --floppy-speed`.
+- Devices > Floppy drives > Speed (Config::floppy_speed, amiga_set_floppy_speed:
+  1/2/4/8, the old FLOPPY_TURBO 4 is the default) and Warp while loading
+  (Config::warp_load); Options > Warp and Win+F2 (Config::warp, never saved).
+  main.c's warp: no wait for the grid, amiga_set_audio_mute, a picture drawn only
+  when video_frames() moved. Warp while loading needs a disk DMA within 25 Amiga
+  frames and the motor on - the motor alone kept IK+'s demo in warp (it leaves it
+  on). Host: IK+ loads at ~600-650 emulated fps.
+
 ## Built-in ROMs, machines and drives
 
 - Built-in ROMs (Machine: DiagROM > 68000 / 68EC020 (Config::diag_cpu: the A500 with

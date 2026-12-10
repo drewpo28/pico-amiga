@@ -21,8 +21,8 @@ picture and sound over HDMI, or picture over VGA.
 | A1200 | AGA (8 bitplanes, HAM8, 256 colours of 4,096 on screen), a 68EC020, 2 MB chip RAM, Gayle with the IDE hard disks as on the A600, Fast RAM of 1 / 2 / 4 MB; Machine > A1200 > Chip bus picks how much the CPU waits for the chip bus (a stock A1200, or with its instruction cache counted) |
 | CD32 | AGA, a 68EC020, 2 MB chip RAM, Akiko: the CD drive (an `.iso`, or a `.cue` with its BINARY track files), the NVRAM for saves, chunky-to-planar, the pad. CD audio tracks (a `.cue` with AUDIO tracks, 2352 bytes a sector) are mixed in with Paula |
 | Display | lowres, hires at its full 640 pixels, HAM, interlace with both fields, sprites, copper, blitter. A frame the board has no time for is emulated but not drawn (Video > Picture > Skip frames when late), so the sound and the speed hold; an interlaced screen that is too heavy (the CD32's boot screen) shows one field, 25 pictures a second |
-| Sound | Paula, 4 DMA channels |
-| Disks | DF0-DF3: ADF streamed from the SD card and written back to it; DMS unpacked into PSRAM (write-protected); `.m3u` disk sets |
+| Sound | Paula, 4 DMA channels; the A500's and A1200's filters (the LED filter following the power LED), stereo separation, the floppy drive's clicks and hum (Audio) |
+| Disks | DF0-DF3: ADF streamed from the SD card and written back to it; DMS unpacked into PSRAM (write-protected); `.m3u` disk sets; Devices > Floppy drives > Speed (1x a real drive - 8x, 4x by default) and Warp while loading |
 | Kickstart | built into the firmware (see [Building](#building)) or any 256 / 512 KB ROM file from the card |
 
 The 68000 and the 68EC020 are [Musashi](https://github.com/kstenerud/Musashi);
@@ -63,6 +63,9 @@ after 15 s):
 | 800x600 at 60 Hz | all of it, framed | HDMI at 378 / 504 MHz (VGA: the 800x600 below) |
 | 720x576 at 50 Hz | all of it | the Amiga's own rate: smooth scrolling |
 | 800x600 at 50 Hz | all of it, framed | 60 Hz on VGA |
+
+Video > Picture > Scanlines (Light, Dark) darkens every other output line, as on a
+CRT; interlaced screens are left alone.
 
 The Amiga makes 50 frames a second; a 60 Hz mode shows them with a little
 judder. A 50 Hz mode is the smooth one, if the display takes it. The menu
@@ -115,6 +118,7 @@ F1-F10 are the Amiga's. The rest follow WinUAE and pico-speccy:
 | Ctrl+F12 | pick the disk in DF0 |
 | F11 or Shift+F12 | reset the Amiga |
 | Win+F11 | reboot the board |
+| Win+F2 | warp: as fast as the board goes, without sound (Options > Warp) |
 | Win+F5 | open a file: a disk (F5 picks DF0-DF3, F1 shows what is on it, F9 makes a blank ADF), an `.m3u` set or a Kickstart |
 | Win+F8 | performance band, with the drive's track and sector |
 | Win+F1 | system info: board, memory, temperature |

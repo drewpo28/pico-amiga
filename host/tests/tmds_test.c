@@ -98,6 +98,14 @@ static void random_row(amiga_row_t *row, int mode) {
     }
 }
 
+// The row as a scanline shows it (video.h's video_dim): what tl_active(.., dim)
+// must encode.
+static void dim_row(amiga_row_t *row, int dim) {
+    for (int i = 0; i < 64; i++) row->pal[i] = (uint16_t)video_dim(row->pal[i], dim);
+    if (row->mode == AMIGA_ROW_DIRECT)
+        for (int x = 0; x < AMIGA_FB_W; x++) row->px.rgb[x] = (uint16_t)video_dim(row->px.rgb[x], dim);
+}
+
 static int lut_check(const uint32_t tab_r[16][4], const uint32_t tab_gb[256][4], const uint32_t mix[3][16][16][4]) {
     static tl_entry_t lut[TL_ENTRIES];
     static tl_t t;
@@ -126,15 +134,19 @@ static int lut_check(const uint32_t tab_r[16][4], const uint32_t tab_gb[256][4],
         if (id < 0) for (int k = 0; k < 32; k++) for (int l = 0; l < 3; l++) nib[k][l] = (uint8_t)(rnd() & 15);
         else memcpy(nib, fixed_nibs[id][vsync], sizeof nib);
         random_row(&row, mode);
+        const int dim = (n / 3) % 3;                     // VIDEO_SCAN_*: a scanline
+        static amiga_row_t drow;
+        drow = row;
+        dim_row(&drow, dim);
 
         old_blank(want, vsync, active, nib, t.terc);
-        if (active) old_active(want + 2 * 112, &row, sub, tab_r, tab_gb, mix);
+        if (active) old_active(want + 2 * 112, &drow, sub, tab_r, tab_gb, mix);
         else { uint32_t w[2]; tmds_ctrl_words(vsync ? 0 : 1, 1, w); for (int x = 112; x < 832; x++) { want[2 * x] = w[0]; want[2 * x + 1] = w[1]; } }
 
         int used = 0;
         tl_blank(&t, items, vsync, active);
         if (id >= 0) tl_island_fixed(&t, items, id, vsync); else tl_island_audio(&t, items, page, &used, nib);
-        if (active) tl_active(&t, items, page, &used, &row, sub); else tl_active_blank(&t, items, vsync);
+        if (active) tl_active(&t, items, page, &used, &row, sub, dim); else tl_active_blank(&t, items, vsync);
         CHECK(used <= TL_PAGE, "line %d: %d entries", n, used);
         for (int s = 0; s < t.L.line; s++) {
             CHECK(items[s] < TL_ENTRIES, "line %d slot %d: entry %u", n, s, items[s]);
@@ -195,7 +207,7 @@ static int layout_check(const uint32_t tab_r[16][4], const uint32_t tab_gb[256][
             tl_blank(&t, items, false, true);
             tl_island_audio(&t, items, page, &used, nib);
             tl_active_black(&t, items, picture);
-            if (picture) tl_active(&t, items, page, &used, &row, sub);
+            if (picture) tl_active(&t, items, page, &used, &row, sub, 0);
             CHECK(used <= TL_PAGE, "layout %d line %d: %d entries", li, n, used);
             old_active(want, &row, sub, tab_r, tab_gb, mix);
             for (int s = 0; s < L->line; s++) {

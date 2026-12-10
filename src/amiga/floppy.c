@@ -11,8 +11,9 @@
 // logic works unchanged.  Write DMA decodes the MFM back into sectors.
 //
 // The data moves at DMA start; DSKBLK is raised after the transfer time scaled
-// by FLOPPY_TURBO (1 = real speed, 32 us per word), and while a DMA runs the
-// index pulses come FLOPPY_TURBO times as often too: a drive that spins faster,
+// by `turbo` (amiga_set_floppy_speed; FLOPPY_TURBO by default, 1 = real speed,
+// 32 us per word), and while a DMA runs the index pulses come `turbo` times as
+// often too: a drive that spins faster,
 // so a transfer still spans as many revolutions as on hardware.  Barbarian
 // (Palace) starts a two-revolution read on an index pulse and stops it on the
 // third, its DSKBLK handler only a fallback; with the index at real speed the
@@ -29,12 +30,23 @@
 // high, a disk left in a drive is not read). Kickstart finds the external
 // ones by their ID, shifted out on /RDY while the motor is off: a 3.5" DD drive
 // answers all ones (/RDY low), an empty port all zeros (every line high).
+//
+// The drive's noise (amiga_set_drive_sound, floppy_sound): made here, no
+// recordings - each /STEP pulse to a connected drive strikes two resonators (a
+// ~2.4 kHz tick of 1.5 ms and a ~380 Hz thump of 6 ms; a seek's steps 3 ms apart
+// become the familiar buzz, Kickstart's probing of an empty drive the click
+// every few seconds), and a spinning motor is noise low-passed at ~250 Hz.
 #include <string.h>
 #include "amiga_int.h"
 
 #ifndef FLOPPY_TURBO
 #define FLOPPY_TURBO 4
 #endif
+static uint32_t turbo = FLOPPY_TURBO;   // amiga_set_floppy_speed
+
+void amiga_set_floppy_speed(int mult) {
+    turbo = mult <= 1 ? 1 : mult <= 2 ? 2 : mult <= 4 ? 4 : 8;
+}
 
 #define NDRIVES       4
 #define SECTORS       11
@@ -76,6 +88,7 @@ static uint32_t dma_end_frame;           // A.frame when the last DMA ended (ami
 static int      last_drive = -1;
 static uint8_t  last_sector = 11;        // where the last DMA started (amiga_floppy_status)
 static uint32_t index_lines;
+static bool     snd_step;                // a /STEP pulse not yet heard (floppy_sound)
 
 // ---- MFM --------------------------------------------------------------------
 // Data bits sit in the 0x5555 positions; a clock bit is 1 between two zeros.
@@ -204,7 +217,7 @@ static void abort_read(void) {
     if (!rd_active) return;
     rd_active = false;
     const uint32_t ran = rd_lines - dma_lines_left;
-    uint32_t done = ran * 2 * FLOPPY_TURBO;
+    uint32_t done = ran * 2 * turbo;
     if (done > rd_words) done = rd_words;
     rot_pos = (rd_pos0 + done) % TRACK_WORDS;
 }
@@ -216,7 +229,7 @@ static void dma_start_(void) {
     if (sel >= 0) last_drive = sel;
     dma_write = (dsklen & 0x4000) != 0;
     dma_on = true;
-    dma_lines_left = words / (2 * FLOPPY_TURBO) + 1;
+    dma_lines_left = words / (2 * turbo) + 1;
     if (sel < 0 || sel >= ndrives || !drv[sel].inserted || !drv[sel].motor) {
         return;   // nothing spinning: the transfer never completes, as on hardware
     }
@@ -287,7 +300,7 @@ AMIGA_HOT void floppy_line(void) {
     // 32 us per word, 64 us per line.  Not while a read DMA is running: its words
     // were handed over at the start and rot_pos is already at their end, where the
     // head is when the transfer completes.  Turning on meanwhile (the wait is
-    // FLOPPY_TURBO-scaled, the turning was not) carried the head past the gap:
+    // `turbo`-scaled, the turning was not) carried the head past the gap:
     // Hero Quest's loader reads a sector header, then "the sectors up to the gap",
     // then "the next sector" - expected to be sector 0 - and kept getting 2.
     if (!(dma_on && !dma_write)) rot_pos += 2;
@@ -295,9 +308,9 @@ AMIGA_HOT void floppy_line(void) {
         if (dma_lines_left && --dma_lines_left == 0) dma_finish();
     }
     // One index pulse per revolution on CIA-B /FLAG while a selected drive spins
-    // (FLOPPY_TURBO times as often during a transfer, as the transfer itself).
+    // (`turbo` times as often during a transfer, as the transfer itself).
     if (sel >= 0 && sel < ndrives && drv[sel].motor && drv[sel].inserted) {
-        index_lines += dma_on ? 2 * FLOPPY_TURBO : 2;
+        index_lines += dma_on ? 2 * turbo : 2;
         if (index_lines >= TRACK_WORDS) { index_lines -= TRACK_WORDS; cia_flag(1); }
     }
 }
@@ -315,6 +328,7 @@ void floppy_cia_prb(uint8_t prb) {
         if (!(prb & (0x08 << d))) { sel = d; break; }
     if ((fall & 0x01) && sel >= 0) {               // /STEP pulse
         drive_t *dv = &drv[sel];
+        if (sel < ndrives) snd_step = true;        // heard (floppy_sound), at its limits too
         if (prb & 0x02) { if (dv->cyl > 0) dv->cyl--; }            // DIR=1: outward
         else            { if (dv->cyl < CYLINDERS + 3) dv->cyl++; } // inward
         if (dv->inserted) dv->changed = false;
@@ -332,6 +346,53 @@ void floppy_status(amiga_floppy_t *st) {
     st->dma = dma_on ? (dma_write ? 2 : 1) : 0;
     st->wrote = dma_write;
     st->idle = dma_on ? 0 : A.frame - dma_end_frame + 1;
+}
+
+// ---- the drive's noise (header comment) -------------------------------------------
+// Resonators y = c1 y1 + c2 y2 + x in Q14 at AMIGA_AUDIO_RATE: c1 = 2 r cos(w),
+// c2 = -r^2, r = exp(-1 / (fs * decay)).  An impulse of TICK_IN / THUMP_IN peaks
+// at ~6500 together; the motor's noise is ~370 rms.  Levels: quiet halves it,
+// loud doubles it.
+#define TICK_C1   28426
+#define TICK_C2   (-15701)
+#define THUMP_C1  32499
+#define THUMP_C2  (-16210)
+#define TICK_IN   2000
+#define THUMP_IN  300
+#define MOTOR_LP  800                    // the noise's one-pole low-pass, Q14 (~250 Hz)
+#define RING_OUT  (AMIGA_AUDIO_RATE / 25)   // 40 ms after a step its resonators are reset
+
+static uint8_t  snd_level;               // amiga_set_drive_sound
+static int32_t  tick[2], thump[2];       // the resonators' last two outputs
+static int32_t  motor_lp;
+static uint32_t snd_seed = 0x2545F491u, snd_ring;
+
+void amiga_set_drive_sound(int level) {
+    snd_level = (uint8_t)(level < 0 ? 0 : level > 3 ? 3 : level);
+}
+
+AMIGA_HOT int32_t floppy_sound(void) {
+    if (!snd_level) return 0;
+    int32_t y = 0;
+    if (snd_step || snd_ring) {
+        const int32_t x1 = snd_step ? TICK_IN : 0, x2 = snd_step ? THUMP_IN : 0;
+        if (snd_step) { snd_step = false; snd_ring = RING_OUT; }
+        const int32_t t = ((TICK_C1 * tick[0] + TICK_C2 * tick[1]) >> 14) + x1;
+        const int32_t h = ((THUMP_C1 * thump[0] + THUMP_C2 * thump[1]) >> 14) + x2;
+        tick[1] = tick[0]; tick[0] = t;
+        thump[1] = thump[0]; thump[0] = h;
+        y = t + h;
+        if (--snd_ring == 0) tick[0] = tick[1] = thump[0] = thump[1] = 0;
+    }
+    bool spin = false;
+    for (int d = 0; d < ndrives; d++) spin |= drv[d].motor;
+    if (spin) {
+        snd_seed = snd_seed * 1664525u + 1013904223u;
+        const int32_t n = (int32_t)(snd_seed >> 16) - 32768;
+        motor_lp += ((n - motor_lp) * MOTOR_LP) >> 14;
+        y += motor_lp >> 3;
+    }
+    return snd_level == 1 ? y >> 1 : snd_level == 3 ? y * 2 : y;
 }
 
 void floppy_set_drives(int n) {

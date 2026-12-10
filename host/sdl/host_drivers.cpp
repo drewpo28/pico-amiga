@@ -74,6 +74,7 @@ static std::atomic<uint32_t> s_frames{0};
 static const std::chrono::steady_clock::time_point s_t0 = std::chrono::steady_clock::now();
 video_timing_t video_cur_timing;
 video_window_t video_cur_window;
+volatile uint8_t video_scanlines;
 static int s_vmode, s_hpos;
 
 static uint32_t h_total() {

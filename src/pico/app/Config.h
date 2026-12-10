@@ -32,6 +32,9 @@ public:
     static bool     pcprof;         // Debug > PC profiler (board_pcprof; never saved)
     // Sound
     static uint8_t  volume;         // 0..16 (16 = full scale)
+    static uint8_t  audio_filter;   // Audio > Filter: 0 auto (by machine), 1 A500, 2 A1200, 3 off (amiga_set_audio_filter)
+    static uint8_t  stereo_sep;     // Audio > Stereo separation, percent: 100 (the Amiga's), 75, 50, 25, 0 (mono)
+    static uint8_t  drive_sound;    // Audio > Drive sound: 0 off, 1 quiet, 2 normal, 3 loud (amiga_set_drive_sound)
     static bool     hdmi_audio;     // retired: HDMI audio is audio_out 3
     static bool     hdmi_capture;   // Video > Output > Capture card mode (PIO HDMI, tmds_pio.h)
 
@@ -43,6 +46,7 @@ public:
     static bool     disk_led;       // Video > Picture > Drive icon (UiStats.cpp)
     static bool     frame_skip;     // Video > Picture > Skip frames when late (main.c, amiga_set_render_skip)
     static uint8_t  vga_colour;     // Video > Output > Colour on VGA: 0 Bayer 2x2, 1 checkerboard, 2 solid, 3 Bayer 4x4 (vga_set_colour)
+    static uint8_t  scanlines;      // Video > Picture > Scanlines: 0 off, 1 light, 2 dark (video_scanlines)
 
     // Machine (machine.cpp)
     static std::string hdf;         // the IDE master's hard disk image (card path), "" = none
@@ -65,6 +69,9 @@ public:
     static bool     df0_wp;         // DF0 write-protected
     static uint8_t  drives;         // floppy drives: 0 Auto (one per disk of a set), 1..4
     static uint8_t  df0_disk;       // df0 is an .m3u disk set: the disk in the drive (0-based)
+    static uint8_t  floppy_speed;   // Devices > Floppy drives > Speed: 1 (a real drive), 2, 4, 8 (amiga_set_floppy_speed)
+    static bool     warp_load;      // Devices > Floppy drives > Warp while loading: warp while a drive's motor runs
+    static bool     warp;           // Options > Warp, Win+F2: as fast as the board goes, silent (main.c); never saved
     // Snapshots (snapshot.cpp)
     static uint8_t  persist_slot;   // the quick slot Alt+Win+F3 / F4 load and save (1..40)
 

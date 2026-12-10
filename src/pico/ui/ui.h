@@ -16,6 +16,8 @@ void ui_init(amiga_row_t *framebuffer);
 // The settings main.c applies while booting (Config, from C).
 int  settings_cpu_mhz(void);
 bool settings_frame_skip(void);  // Video > Picture > Skip frames when late
+bool settings_warp(void);        // warp now: Options > Warp (Win+F2), or Warp while loading and a drive busy
+void settings_toggle_warp(void); // Win+F2
 void settings_apply_chip_bus(void); // Machine > A1200 > Chip bus -> amiga_set_chip_bus(_params)
 int  settings_vreg_mv(void);            // core voltage, mV
 int  settings_flash_mhz(void);          // flash / PSRAM SCK limits (Options)

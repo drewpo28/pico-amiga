@@ -140,6 +140,13 @@ AMIGA_HOT uint8_t cia_read(int w, int reg) {
     }
 }
 
+// CIA-A PRA bit 1 (/LED) driven low: the power LED dims and Paula's output goes
+// through the LED filter (paula.c).  As an input the line floats high: off.
+AMIGA_HOT bool cia_led(void) {
+    const cia_t *c = &cia[0];
+    return (c->ddra & 0x02) && !(c->pra & 0x02);
+}
+
 static void port_outputs(int w) {
     cia_t *c = &cia[w];
     if (w == 0) {

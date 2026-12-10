@@ -29,6 +29,7 @@
 #include <stdint.h>
 #include "amiga.h"
 #include "tmds_pio.h"
+#include "video.h"
 
 #define TL_LINE_MAX  528                     // 800x600 at 33.6 MHz: 1056 pixels
 #define TL_ISLAND_N  22                      // island slots: 5 frame, 16 packet, 1 frame
@@ -206,8 +207,10 @@ static inline void tl_doubled(const uint32_t (*tab_r)[4], const uint32_t (*tab_g
     e[0] = r[0] | gb[0]; e[1] = r[1] | gb[1]; e[2] = r[2] | gb[2]; e[3] = r[3] | gb[3];
 }
 
+// `dim` (VIDEO_SCAN_*): the line's colours darker, a scanline (video.h's
+// video_dim) - applied where an entry is encoded, so a run costs what it did.
 static inline void tl_active(tl_t *t, uint16_t *it, int page, int *n,
-                             const amiga_row_t *row, int sub) {
+                             const amiga_row_t *row, int sub, int dim) {
     if (++t->gen == 128) {                   // tags wrapped: forget every entry
         for (int i = 0; i < 4096; i++) t->map[i] = 0;
         t->gen = 1;
@@ -221,14 +224,16 @@ static inline void tl_active(tl_t *t, uint16_t *it, int page, int *n,
         const uint8_t *ix = row->px.idx + 2 * col;
         const uint16_t *pal = row->pal;
         TL_ACTIVE_LOOP((uint32_t)(ix[2 * x] & 63) << 6 | (ix[2 * x + 1] & 63),
-                       tmds_pair(e, pal[k >> 6], pal[k & 63], t->tab_r, t->tab_gb, t->tab_mix))
+                       tmds_pair(e, (uint16_t)video_dim(pal[k >> 6], dim), (uint16_t)video_dim(pal[k & 63], dim),
+                                 t->tab_r, t->tab_gb, t->tab_mix))
     } else if (row->mode == AMIGA_ROW_LACE4) {
         const uint8_t *nb = row->px.nib[sub & 1] + col;
         const uint16_t *pal = row->pal + 16 * (sub & 1);
-        TL_ACTIVE_LOOP(nb[x], tmds_pair(e, pal[k >> 4], pal[k & 15], t->tab_r, t->tab_gb, t->tab_mix))
+        TL_ACTIVE_LOOP(nb[x], tmds_pair(e, (uint16_t)video_dim(pal[k >> 4], dim), (uint16_t)video_dim(pal[k & 15], dim),
+                                         t->tab_r, t->tab_gb, t->tab_mix))
     } else {
         const uint16_t *rgb = row->px.rgb + col;
-        TL_ACTIVE_LOOP(rgb[x] & 0xFFFu, tl_doubled(t->tab_r, t->tab_gb, e, k))
+        TL_ACTIVE_LOOP(rgb[x] & 0xFFFu, tl_doubled(t->tab_r, t->tab_gb, e, video_dim(k, dim)))
     }
 }
 #undef TL_ACTIVE_LOOP

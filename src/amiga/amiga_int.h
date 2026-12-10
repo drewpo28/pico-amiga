@@ -325,6 +325,7 @@ void     floppy_insert(int drive, const amiga_disk_t *d);
 void     floppy_eject(int drive);
 void     floppy_set_drives(int n);
 void     floppy_status(amiga_floppy_t *st);
+int32_t  floppy_sound(void);                        // per output sample (paula.c): the drive's noise, 0 when off
 
 // ---- battery clock (rtc.c) ---------------------------------------------------
 uint8_t  rtc_read(int reg);                         // reg 0..15: the nibble
@@ -371,5 +372,6 @@ void     cia_write(int which, int reg, uint8_t v);
 void     cia_line(void);                            // HSYNC: CIA-B TOD + timers catch-up
 void     cia_vsync(void);                           // VSYNC: CIA-A TOD
 void     cia_flag(int which);                       // /FLAG input pulse (CIA-B: disk index)
+bool     cia_led(void);                             // CIA-A /LED driven low: the audio filter is on
 void     cia_keyboard_byte(uint8_t sdr);            // CIA-A serial port byte from the keyboard
 bool     cia_keyboard_handshake(void);              // true once the CPU acknowledged

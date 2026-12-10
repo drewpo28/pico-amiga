@@ -132,7 +132,12 @@ static void __not_in_flash_func(build_line)(void) {
     if (picture) {
         tl.L.col = w->col;           // Picture position may move a 640x480 window
         const amiga_row_t *row = &fb[w->row + (out >> 1)];
-        if ((out & 1) && !prev_lace) {
+        const int scan = video_scanlines;
+        if ((out & 1) && !prev_lace && scan && row->mode != AMIGA_ROW_LACE4) {
+            // Scanlines: the second line has colours of its own, so it is
+            // built as the first was, darker (entries in this line's page).
+            tl_active(&tl, it, page, &n, row, 1, scan);
+        } else if ((out & 1) && !prev_lace) {
             // The second line of a row that was not interlaced when its first
             // line was built: the same numbers (entries in that line's page).
             const int at = tl.L.blank + tl.L.pic_x;      // even: whole words
@@ -141,7 +146,7 @@ static void __not_in_flash_func(build_line)(void) {
             for (int i = 0; i < tl.L.pic_w / 2; i++) d[i] = s[i];
         } else {
             prev_lace = row->mode == AMIGA_ROW_LACE4;
-            tl_active(&tl, it, page, &n, row, out & 1);
+            tl_active(&tl, it, page, &n, row, out & 1, VIDEO_SCAN_OFF);
         }
     }
     built[slot] = l;

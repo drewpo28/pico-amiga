@@ -94,6 +94,23 @@ bool amiga_render_pump(void);
 // int16 (L = channels 0+3, R = 1+2), written into a ring the platform drains.
 #define AMIGA_AUDIO_RATE 31300
 
+// The output stage (paula.c), all of it at once and kept across resets:
+// the filters (AUTO: the A500's on OCS / ECS machines, the A1200's on AGA),
+// the stereo separation in percent (100: the Amiga's hard left / right, 0: mono),
+// and silence in the ring (a warp: the ring is filled faster than it plays).
+enum { AMIGA_FILTER_AUTO = 0, AMIGA_FILTER_A500 = 1, AMIGA_FILTER_A1200 = 2, AMIGA_FILTER_OFF = 3 };
+void amiga_set_audio_filter(int type);
+void amiga_set_stereo_sep(int percent);
+void amiga_set_audio_mute(bool on);
+// The floppy drive's noise (floppy.c), mixed in after the filters: a click per
+// head step (Kickstart's probing of an empty drive included), the motor's hum.
+// 0 off, 1 quiet, 2 normal, 3 loud.
+void amiga_set_drive_sound(int level);
+// The floppy's transfer speed (floppy.c): 1 = a real drive's 32 us a word, 2, 4
+// (the default) or 8 times that; the index pulses keep pace during a transfer,
+// so a read still spans as many revolutions.  Takes effect from the next transfer.
+void amiga_set_floppy_speed(int mult);
+
 // ---- Timing (PAL) ----------------------------------------------------------
 #define AMIGA_CC_PER_LINE    227        // colour clocks per line
 #define AMIGA_LINES_LONG     313        // long frame (LOF=1); short frame 312

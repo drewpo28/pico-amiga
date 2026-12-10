@@ -42,6 +42,13 @@ bool     Config::vcentre      = false;
 bool     Config::disk_led     = true;
 bool     Config::frame_skip   = true;
 uint8_t  Config::vga_colour   = 0;
+uint8_t  Config::scanlines    = 0;
+uint8_t  Config::audio_filter = 0;
+uint8_t  Config::stereo_sep   = 100;
+uint8_t  Config::drive_sound  = 0;
+uint8_t  Config::floppy_speed = 4;
+bool     Config::warp_load    = false;
+bool     Config::warp         = false;
 bool     Config::sd_high_speed = true;
 uint8_t  Config::machine      = 0;
 uint8_t  Config::a600_chip    = 1;
@@ -213,6 +220,17 @@ void Config::load() {
     nvs_get_u8 ("vga_colour",    vga_colour,   sts);
     if (vga_colour > 3) vga_colour = 0;
     nvs_get_b  ("sd_high_speed", sd_high_speed, sts);
+    nvs_get_u8 ("scanlines",     scanlines,    sts);
+    if (scanlines > 2) scanlines = 0;
+    nvs_get_u8 ("audio_filter",  audio_filter, sts);
+    if (audio_filter > 3) audio_filter = 0;
+    nvs_get_u8 ("stereo_sep",    stereo_sep,   sts);
+    if (stereo_sep > 100) stereo_sep = 100;
+    nvs_get_u8 ("drive_sound",   drive_sound,  sts);
+    if (drive_sound > 3) drive_sound = 0;
+    nvs_get_u8 ("floppy_speed",  floppy_speed, sts);
+    if (floppy_speed != 1 && floppy_speed != 2 && floppy_speed != 8) floppy_speed = 4;
+    nvs_get_b  ("warp_load",     warp_load,    sts);
 }
 
 // ---- writing -------------------------------------------------------------------------
@@ -315,6 +333,12 @@ bool Config::save() {
     nvs_set_b(buf, "frame_skip",    frame_skip);
     nvs_set_i(buf, "vga_colour",    vga_colour);
     nvs_set_b(buf, "sd_high_speed", sd_high_speed);
+    nvs_set_i(buf, "scanlines",     scanlines);
+    nvs_set_i(buf, "audio_filter",  audio_filter);
+    nvs_set_i(buf, "stereo_sep",    stereo_sep);
+    nvs_set_i(buf, "drive_sound",   drive_sound);
+    nvs_set_i(buf, "floppy_speed",  floppy_speed);
+    nvs_set_b(buf, "warp_load",     warp_load);
     // f_sync before the rename, so a stalled card cannot leave a half-written file
     // under the real name.
     const FRESULT sy = buf.ok ? f_sync(&f) : FR_DISK_ERR;

@@ -174,7 +174,16 @@ static void __not_in_flash_func(dma_irq)(void) {
         const int row = fb_out(v_line, &sub);
         if (row >= 0) {
             const video_window_t *w = video_window();
-            expand_line(linebuf[v_line & 1] + w->x / 2, &fb[row], sub, w->col, w->cols);
+            uint32_t *dst = linebuf[v_line & 1] + w->x / 2;
+            const int scan = video_scanlines;
+            if (scan && sub && fb[row].mode != AMIGA_ROW_LACE4) {
+                // Scanlines: the row's first line, sent from the other buffer
+                // meanwhile, darker (two pixels a word) - cheaper than expanding again.
+                const uint32_t *src = linebuf[(v_line - 1) & 1] + w->x / 2;
+                for (int x = 0; x < w->cols; x++) dst[x] = video_dim(src[x], scan);
+            } else {
+                expand_line(dst, &fb[row], sub, w->col, w->cols);
+            }
         }
     } else {
         int sub;

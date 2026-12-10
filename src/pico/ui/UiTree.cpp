@@ -115,6 +115,26 @@ static const Option opt_vga_colour[] = {
     { "Checkerboard (7 levels)", 1, "Checker" },
     { "Solid (4 levels)", 2, "Solid" },
 };
+// Video > Picture > Scanlines (video.h): each row's second output line darker.
+static const Option opt_scanlines[] = {
+    { "Off", 0 }, { "Light (3/4)", 1, "Light" }, { "Dark (1/2)", 2, "Dark" },
+};
+// Audio > Filter (paula.c): Auto picks the machine's own.
+static const Option opt_audio_filter[] = {
+    { "Auto (the machine's)", 0, "Auto" }, { "A500 (4.4 kHz + LED)", 1, "A500" },
+    { "A1200 (LED only)", 2, "A1200" }, { "Off", 3 },
+};
+static const Option opt_stereo_sep[] = {
+    { "100% (the Amiga's)", 100, "100%" }, { "75%", 75 }, { "50%", 50 }, { "25%", 25 },
+    { "Mono", 0 },
+};
+static const Option opt_drive_sound[] = {
+    { "Off", 0 }, { "Quiet", 1 }, { "Normal", 2 }, { "Loud", 3 },
+};
+// Devices > Floppy drives > Speed (floppy.c's transfer time).
+static const Option opt_floppy_speed[] = {
+    { "1x (a real drive)", 1, "1x" }, { "2x", 2 }, { "4x (default)", 4, "4x" }, { "8x", 8 },
+};
 static const Option opt_vga_solid[] = {
     { "Dithered (full colour)", 0, "Dithered" }, { "Solid (VGA grid)", 1, "Solid" },
 };
@@ -974,6 +994,8 @@ static const Node kDisks[] = {
     NM_PICK  ("DF2", SET_NONE,     driveOpts2, driveKey2, driveShort2, opt_drive_foot, p_drive2),
     NM_PICK  ("DF3", SET_NONE,     driveOpts3, driveKey3, driveShort3, opt_drive_foot, p_drive3),
     NM_RADIO ("Drives", SET_DRIVES, opt_drives, nullptr),
+    NM_RADIO ("Speed", SET_FLOPPY_SPEED, opt_floppy_speed, nullptr),
+    NM_BOOL  ("Warp while loading", SET_WARP_LOAD, nullptr),
     NM_ACTION("New blank disk", act_new_disk, nullptr),
 };
 
@@ -986,6 +1008,9 @@ static const Node kInterface[] = {
 static const Node kAudio[] = {
     NM_INT  ("Volume", SET_VOLUME, 0, 16, 1, nullptr),
     NM_RADIO_D("Output", SET_AUDIO_OUT, audioOutOpts, nullptr),
+    NM_RADIO("Filter", SET_AUDIO_FILTER, opt_audio_filter, nullptr),
+    NM_RADIO("Stereo separation", SET_STEREO_SEP, opt_stereo_sep, nullptr),
+    NM_RADIO("Drive sound", SET_DRIVE_SOUND, opt_drive_sound, nullptr),
 };
 
 // Capture card compatibility: only the PIO HDMI encodes pixel pairs itself (the
@@ -1038,6 +1063,7 @@ static const Node kVideo[] = {
     NM_HEAD   ("Picture", nullptr),
     NM_RADIO  (NM_IND "Position", SET_HPOS, opt_hpos, nullptr),
     NM_BOOL   (NM_IND "Vertical centring", SET_VCENTRE, nullptr),
+    NM_RADIO  (NM_IND "Scanlines", SET_SCANLINES, opt_scanlines, nullptr),
     NM_BOOL   (NM_IND "Drive icon", SET_DISK_LED, nullptr),
     NM_BOOL   (NM_IND "Skip frames when late", SET_FRAME_SKIP, nullptr),
 };
@@ -1051,6 +1077,7 @@ static const Node kOverclock[] = {
 };
 
 static const Node kOptions[] = {
+    NM_BOOL("Warp (Win+F2)", SET_WARP, nullptr),
     NM_SUB("Overclock", kOverclock, nullptr),
     NM_SUB("Interface", kInterface, nullptr),
 };

@@ -18,7 +18,7 @@
 // the Amiga's), Win+F5 the Open file browser (pico-speccy's F5; it opens snapshots
 // too: pico-speccy's F2 has no key here), Win+F3 / Win+F4 the snapshot slots
 // (pico-speccy's F3 / F4), Alt+Win+F3 / Alt+Win+F4 the current slot at once
-// (its Alt+F3 / Alt+F4), Win+F8 the
+// (its Alt+F3 / Alt+F4), Win+F2 warp on / off, Win+F8 the
 // performance band (pico-speccy's F8; it runs over the picture, the Amiga runs on). F1..F10 are the Amiga's, Insert its Help key.
 #include "input.h"
 #include <string.h>
@@ -521,6 +521,12 @@ void input_frame(void) {
             } else {
                 reset_req = true;
             }
+            continue;
+        }
+        // Win+F2: warp on / off (Options > Warp; main.c).
+        if (item.vk == fabgl::VirtualKey::VK_F2 && item.down &&
+            (kbd.isVKDown(fabgl::VirtualKey::VK_LGUI) || kbd.isVKDown(fabgl::VirtualKey::VK_RGUI))) {
+            settings_toggle_warp();
             continue;
         }
         // Win+F8: the performance band, over the running Amiga.

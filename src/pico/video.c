@@ -12,6 +12,7 @@ static bool vga;
 static int  vmode = VM_640x480_60, vhpos;
 video_timing_t video_cur_timing;
 video_window_t video_cur_window;
+volatile uint8_t video_scanlines;
 
 void video_select(void) {
     const int code = board_test_pins(VGA_BASE_PIN, VGA_BASE_PIN + 1);

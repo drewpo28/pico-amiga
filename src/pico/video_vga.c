@@ -179,15 +179,24 @@ static void __not_in_flash_func(render)(int t, uint32_t l) {
     const uint16_t *pal = m->pair[out & 1];
     const int lp = out & 3;                // 4x4: the line's matrix row
     uint16_t *dst = (uint16_t *)(m->tmpl[t] + H_SYNC + H_BP + w->x);
+    // Video > Picture > Scanlines: the row's second line darker, then dithered.
+    const int scan = (out & 1) && row->mode != AMIGA_ROW_LACE4 ? video_scanlines : VIDEO_SCAN_OFF;
     if (row->mode == AMIGA_ROW_DIRECT) {
         const uint16_t *src = row->px.rgb + w->col;
         if (d4) {
             const uint16_t *g0 = m->q.gb[lp][0], *g1 = m->q.gb[lp][1];
             const uint16_t *r0 = m->q.r[lp][0], *r1 = m->q.r[lp][1];
             for (int x = 0; x < w->cols; x += 2) {
-                const uint32_t c0 = src[x], c1 = src[x + 1];
+                const uint32_t c0 = video_dim(src[x], scan), c1 = video_dim(src[x + 1], scan);
                 dst[x]     = g0[c0 & 0xFF] | r0[(c0 >> 8) & 15];
                 dst[x + 1] = g1[c1 & 0xFF] | r1[(c1 >> 8) & 15];
+            }
+            return;
+        }
+        if (scan) {
+            for (int x = 0; x < w->cols; x += 2) {
+                dst[x]     = pal[video_dim(src[x], scan) & 0xFFF];
+                dst[x + 1] = pal[video_dim(src[x + 1], scan) & 0xFFF];
             }
             return;
         }
@@ -216,13 +225,13 @@ static void __not_in_flash_func(render)(int t, uint32_t l) {
         const uint16_t *g0 = m->q.gb[lp][0], *g1 = m->q.gb[lp][1];
         const uint16_t *r0 = m->q.r[lp][0], *r1 = m->q.r[lp][1];
         for (int i = 0; i < ncol; i++) {
-            const uint32_t c = rp[i];
+            const uint32_t c = video_dim(rp[i], scan);
             const uint32_t a = g0[c & 0xFF] | r0[(c >> 8) & 15], b = g1[c & 0xFF] | r1[(c >> 8) & 15];
             l0[i] = (uint8_t)a; l1[i] = (uint8_t)(a >> 8); l2[i] = (uint8_t)b; l3[i] = (uint8_t)(b >> 8);
         }
     } else {
         for (int i = 0; i < ncol; i++) {
-            const uint16_t p = pal[rp[i] & 0xFFF];
+            const uint16_t p = pal[video_dim(rp[i], scan) & 0xFFF];
             l0[i] = (uint8_t)p; l1[i] = (uint8_t)(p >> 8);
         }
     }

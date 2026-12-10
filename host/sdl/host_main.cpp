@@ -186,9 +186,12 @@ int main(int argc, char **argv) {
                 for (int x = 0; x < W; x++) argb[y][x] = 0xFF000000u;
                 const int i = y - w->y;
                 if (i < 0 || i >= 2 * w->rows) continue;
-                amiga_fb_line(&fb[w->row + (i >> 1)], i & 1, line);
+                const amiga_row_t *row = &fb[w->row + (i >> 1)];
+                amiga_fb_line(row, i & 1, line);
+                // Video > Picture > Scanlines, as the scanouts darken the row's second line.
+                const int scan = (i & 1) && row->mode != AMIGA_ROW_LACE4 ? video_scanlines : 0;
                 for (int x = 0; x < 2 * w->cols; x++) {
-                    const uint32_t c = line[2 * w->col + x];
+                    const uint32_t c = video_dim(line[2 * w->col + x], scan);
                     argb[y][w->x + x] = 0xFF000000u | ((c >> 8) & 15) * 0x110000u | ((c >> 4) & 15) * 0x1100u |
                                         (c & 15) * 0x11u;
                 }

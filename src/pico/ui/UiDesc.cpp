@@ -310,6 +310,81 @@ static int describeKick(int32_t v, DescLine* out, int max) {
 static int describeOther(uint16_t setting, int32_t v, DescLine* out, int max) {
     int n = 0;
     switch (setting) {
+    case SET_SCANLINES:
+        if (v) {
+            n = rule(out, n, max, "Every other line darker,");
+            n = rule(out, n, max, "as on a CRT; interlaced");
+            n = rule(out, n, max, "screens are left alone");
+        } else {
+            n = rule(out, n, max, "Each Amiga line shown");
+            n = rule(out, n, max, "twice, the same");
+        }
+        break;
+    case SET_AUDIO_FILTER:
+        switch (v) {
+        case 0: n = rule(out, n, max, "The A500's on A500,");
+                n = rule(out, n, max, "A500+ and A600, the");
+                n = rule(out, n, max, "A1200's on AGA"); break;
+        case 1: n = rule(out, n, max, "Always a soft treble,");
+                n = rule(out, n, max, "duller still when the");
+                n = rule(out, n, max, "power LED is bright"); break;
+        case 2: n = rule(out, n, max, "Bright; duller when");
+                n = rule(out, n, max, "the power LED is on"); break;
+        case 3: n = rule(out, n, max, "No filter: the sharpest,");
+                n = rule(out, n, max, "with the most aliasing"); break;
+        }
+        break;
+    case SET_STEREO_SEP:
+        if (v == 100) {
+            n = rule(out, n, max, "Channels 0 and 3 left,");
+            n = rule(out, n, max, "1 and 2 right, as the");
+            n = rule(out, n, max, "Amiga: hard on headphones");
+        } else if (v) {
+            n = rule(out, n, max, "Each side takes some of");
+            n = rule(out, n, max, "the other: easier on");
+            n = rule(out, n, max, "headphones");
+        } else {
+            n = rule(out, n, max, "Both sides the same");
+        }
+        break;
+    case SET_DRIVE_SOUND:
+        if (v) {
+            n = rule(out, n, max, "Head steps click, the");
+            n = rule(out, n, max, "motor hums, as the");
+            n = rule(out, n, max, "drive did; silent in warp");
+        } else {
+            n = rule(out, n, max, "The drives are silent");
+        }
+        break;
+    case SET_FLOPPY_SPEED:
+        if (v == 1) {
+            n = rule(out, n, max, "As a real drive: every");
+            n = rule(out, n, max, "loader works, slowly");
+        } else if (v == 8) {
+            n = rule(out, n, max, "Fastest; a loader that");
+            n = rule(out, n, max, "times the drive may");
+            n = rule(out, n, max, "fail: then try 4x");
+        } else {
+            n = rule(out, n, max, "A faster transfer, the");
+            n = rule(out, n, max, "drive's timing kept");
+        }
+        break;
+    case SET_WARP_LOAD:
+        if (v) {
+            n = rule(out, n, max, "While a drive's motor");
+            n = rule(out, n, max, "runs: as fast as the");
+            n = rule(out, n, max, "board goes, no sound");
+        } else {
+            n = rule(out, n, max, "Loading at the Amiga's");
+            n = rule(out, n, max, "own pace");
+        }
+        break;
+    case SET_WARP:
+        n = rule(out, n, max, "As fast as the board");
+        n = rule(out, n, max, "goes, no sound, a few");
+        n = rule(out, n, max, "pictures; Win+F2 toggles");
+        n = sub(out, n, max, "Kept", "until a reboot", DESC_PLAIN);
+        break;
     case SET_VGA_COLOUR:
         switch (v) {
         case 0: n = rule(out, n, max, "2x2 dither: smooth");

@@ -248,12 +248,28 @@ int main(void) {
     uint32_t next = video_lines();
     next += total * 7 / 10 + total - next % total;
     for (uint32_t frame = 0;; frame++) {
-        while ((int32_t)(video_lines() - next) < 0) { input_poll(); dbg_uart_pump(); }
+        // Warp (Options > Warp, Win+F2, or Warp while loading with a drive busy):
+        // no wait for the grid, the sound silent (the ring fills faster than it
+        // plays), a picture drawn only when the scanout has begun a new one.
+        // Back from it, the grid starts over where a frame would.
+        static bool warping;
+        static uint32_t warp_vf;
+        const bool warp = settings_warp();
+        if (warp != warping) {
+            warping = warp;
+            amiga_set_audio_mute(warp);
+            if (!warp) {
+                next = video_lines();
+                next += total * 7 / 10 + total - next % total;
+            }
+        }
+        if (!warp)
+            while ((int32_t)(video_lines() - next) < 0) { input_poll(); dbg_uart_pump(); }
         dbg_uart_pump();
         // A slow frame simply runs late (the next starts at once, back on the
         // grid); more than a frame late, the grid moves on.
-        const uint32_t late = video_lines() - next;
-        next += total + late / total * total;
+        const uint32_t late = warp ? 0 : video_lines() - next;
+        if (!warp) next += total + late / total * total;
         input_poll();
         input_frame();
         if (input_reset_requested()) amiga_reset(false);
@@ -286,6 +302,10 @@ int main(void) {
         else {
             if (skip && !one_field) { one_field = true; fits = 0; }
             if (one_field && lace == 1) skip = true;
+        }
+        if (warp) {
+            skip = video_frames() == warp_vf;
+            if (!skip) warp_vf = video_frames();
         }
         amiga_set_render_skip(skip);
         skipped = skip ? skipped + 1 : 0;
