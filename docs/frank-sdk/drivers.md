@@ -14,7 +14,7 @@ Status: **survey with the owner's decisions (2026-12-10).** Read from frank-sdk 
 |---|---|---|
 | Network | **Goes into the SDK.** frank-sdk has no CYW43 / lwIP at all today (the only mention is `boards/sb.yaml`); pico-speccy's Wi-Fi and both projects' `_W` / `_WS` board variants need it there, not in the firmware. | owner, 2026-12-10 |
 | PIO SPI PSRAM | **Skipped.** pico-speccy's `psram_spi` (M1 without butter PSRAM) stays in pico-speccy; the SDK knows QMI CS1 only. pico-amiga's M1 is on CS1 (GPIO 19). | owner, 2026-12-10 |
-| RTC | **Not an SDK item for these projects.** The Amiga's MSM6242 and the Spectrum's Mr Gluk MC146818 are emulated devices, not a real chip on the board; their time source stays the firmware's (pico-speccy: SNTP). The SDK's `frank/rtc.h` is left alone. | owner, 2026-12-10 |
+| RTC | **Nothing to add to the SDK; the projects add it.** `frank/rtc.h` stays as it is. The Amiga's MSM6242 and the Spectrum's Mr Gluk MC146818 are emulated devices, and on the new boards that carry a real DS3231 / RV-3032 (FRANK Next, MegaFRANK, the mini) pico-amiga and pico-speccy feed their emulated clocks from the SDK's driver. On the Murmulator-class boards nothing changes (pico-speccy: SNTP). | owner, 2026-12-10 |
 | Linker, overlays, code placement | **The SDK must take pico-speccy's overlay logic and both projects' flash / SRAM / PSRAM code placement as they are** (the section below): a requirement, not a nice-to-have. | owner, 2026-12-10 |
 
 ## Taken as they are: the same lineage
@@ -202,7 +202,11 @@ Both emulators have a guest battery clock that wants a real time:
   is whatever the guest keeps.
 
 The SDK's `frank/rtc.h` is a DS3231 / RV-3032 driver over caller-supplied register
-read / write, for boards that carry the chip. None of the projects' boards does, and
-the owner's decision (2026-12-10) is that this is not the SDK's business here: both
-clocks are emulated devices, and where their time comes from (SNTP once the network is
-in the SDK, else the guest's own default) is the firmware's. Nothing to add or change.
+read / write, for boards that carry the chip (FRANK Next GP2/3, MegaFRANK GP28/29,
+the mini GP28/29, xt8086). None of today's Murmulator-class boards does. The owner's
+decision (2026-12-10): the SDK side is complete as it is; the work is in the
+projects, for the new boards. pico-amiga sets `cfg.rtc_time` from
+`frank_rtc_init_board()` + `frank_rtc_read()` where a chip answers (the MSM6242 then
+appears at $DC0000 on the board as it does on the host), and pico-speccy feeds the
+Mr Gluk registers the same way, with SNTP as before where there is no chip. A board
+without the chip keeps today's behaviour.
