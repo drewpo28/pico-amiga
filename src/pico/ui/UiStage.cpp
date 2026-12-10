@@ -125,6 +125,8 @@ NM_BOOL_ACCESS(vcentre,   vcentre)
 NM_BOOL_ACCESS(diskled,   disk_led)
 NM_BOOL_ACCESS(frameskip, frame_skip)
 NM_BOOL_ACCESS(sdhs,      sd_high_speed)
+NM_INT_ACCESS (vgacolour, vga_colour, uint8_t)
+static bool hook_vgacolour(int32_t, int32_t) { vga_set_colour(Config::vga_colour); return true; }
 static bool hook_sdhs(int32_t, int32_t) { settings_apply_sd(); return true; }
 NM_INT_ACCESS (pslot,     persist_slot, uint8_t)
 // Video > Output > Mode edits the mode of the display in use.

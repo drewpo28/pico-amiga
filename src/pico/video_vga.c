@@ -12,11 +12,25 @@
 //     720, FP 16; VSYNC lines 580-586), 49.97 Hz.  Active lines come first in a
 //     frame here, the HDMI back-ends put them last
 //
-// The Amiga framebuffer is 0x0RGB; the 2 bits per channel come from a Bayer 2x2
-// ordered dither (vga.c's vga_bayer4: 13 levels a channel), looked up as one
-// 16-bit output-pixel pair per colour and line parity (2 x 4096 x 2 B = 16 KB).
-// Each framebuffer pixel is two output pixels, each row two lines.
+// The Amiga framebuffer is 0x0RGB; the ladder has 2 bits a channel, the rest is
+// an ordered dither (Video > Output > Colour, vga_set_colour):
+//   Dither   Bayer 2x2 (vga.c's vga_bayer4): each lores pixel is a 2x2 block of
+//            its own, 13 levels a channel
+//   Dither 4x4  Bayer 4x4 over 2x2 lores pixels: 49 levels (every Amiga level
+//            its own), a pattern twice as coarse
+//   Checker  the 2x2 block's checkerboard only: 7 levels, no 1-in-4 dots
+//   Solid    the nearest of the 4: 64 colours, no pattern
+// The dithers mix in linear light (gamma 2.2), as the eye does: a 50/50 mix of
+// DAC codes 0 and 1 is 0.24 of the way up in signal, not 0.17, so a mix by the
+// signal made the dark shades too light.
+// Each framebuffer pixel is two output pixels, each row two lines.  The 2x2
+// modes look up one 16-bit output-pixel pair per colour and line parity (2 x
+// 4096 x 2 B = 16 KB); 4x4 ORs a pair per R and per GB, by line mod 4 and
+// column parity (4 KB, in the same space).  PWM sub-samples (pico-speccy's
+// vga_pwm.h) do not help here: on its PIO VGA (m1p2) the monitor took one
+// sample a pixel, not the mean of the four.
 #include "video.h"
+#include <math.h>
 #include <string.h>
 #include "pico/stdlib.h"
 #include "hardware/clocks.h"
@@ -44,9 +58,15 @@ static uint32_t pace_lines;                // output lines per emulated frame (v
 
 static const amiga_row_t *fb;
 typedef struct {
-    uint16_t pair[2][4096];                // [line parity][0x0RGB] -> two pin bytes
+    union {
+        uint16_t pair[2][4096];            // 2x2: [line parity][0x0RGB] -> two pin bytes
+        struct {                           // 4x4: [line mod 4][column parity] -> two pin bytes
+            uint16_t gb[4][2][256];        //   by 0xGB (with the sync bits)
+            uint16_t r[4][2][16];          //   by R (with the sync bits)
+        } q;
+    };
     uint8_t  tmpl[4][LINE_MAX] __attribute__((aligned(4)));   // blank, vsync, active x2
-    uint8_t  lut[2][64];                   // the row's palette as pin bytes: [column parity][index]
+    uint8_t  lut[4][64];                   // the row's palette as pin bytes: [output column mod 4][index]
 } vga_mem_t;
 // 22 KB: on the PIO HDMI boards it is that scanout's entry window (hdmi_spare()),
 // which lies idle with VGA on the pins.
@@ -63,33 +83,77 @@ static volatile uint32_t frames;
 static volatile uint32_t lines;            // line advances (line = lines mod V_TOTAL)
 static volatile uint32_t late;             // IRQs that ended after the next line began
 
-// vga.c's vga_bayer4 on a 4-bit channel: level 0..12, low 2-bit value plus how
-// many of the four Bayer positions take the next value up.
-static void bayer4(uint16_t c, uint8_t p[4]) {
-    uint8_t lo[3], hi[3], sub[3];
-    for (int k = 0; k < 3; k++) {
-        const uint8_t v8 = (uint8_t)(((c >> (8 - 4 * k)) & 0xF) * 17);
-        const uint8_t level = v8 / 21;
-        lo[k] = level >> 2;
-        sub[k] = level & 3;
-        hi[k] = lo[k] + (lo[k] < 3 && sub[k]);
+static uint8_t colour_mode;                 // VGA_COLOUR_*
+static bool    started;
+
+// Bayer thresholds: a channel takes the code above `lo` where its count n is
+// above the threshold.  M2 is vga.c's vga_bayer4 fill order.
+static const uint8_t M2[2][2] = { { 0, 2 }, { 3, 1 } };
+static const uint8_t M4[4][4] = { { 0, 8, 2, 10 }, { 12, 4, 14, 6 }, { 3, 11, 1, 9 }, { 15, 7, 13, 5 } };
+
+// A 4-bit channel value as the code below it and how many of the matrix's
+// positions (n of 4, or of 16 in 4x4) take the code above, the mix's light
+// nearest the value's.
+static uint8_t lv_lo[16], lv_n[16];
+static void channel_levels(void) {
+    const int steps = colour_mode == VGA_COLOUR_DITHER4 ? 16 : colour_mode == VGA_COLOUR_CHECKER ? 2 : 4;
+    for (int v = 0; v < 16; v++) {
+        int lo = v / 5, n = 0;
+        if (colour_mode == VGA_COLOUR_SOLID) {
+            lo = (v * 3 + 7) / 15;         // the nearest code by the signal
+        } else if (lo < 3) {
+            const float t = powf(v / 15.0f, 2.2f);
+            const float l0 = powf(lo / 3.0f, 2.2f), l1 = powf((lo + 1) / 3.0f, 2.2f);
+            n = (int)((t - l0) / (l1 - l0) * steps + 0.5f);
+            if (n >= steps) { lo++; n = 0; }
+            if (colour_mode == VGA_COLOUR_CHECKER) n *= 2;   // 0 or 2 of M2's 4
+        }
+        lv_lo[v] = (uint8_t)lo;
+        lv_n[v] = (uint8_t)n;
     }
-#define PX(t) (uint8_t)(((sub[0] >= (t) ? hi[0] : lo[0]) << 4) | ((sub[1] >= (t) ? hi[1] : lo[1]) << 2) | \
-                        (sub[2] >= (t) ? hi[2] : lo[2]))
-    p[0] = PX(1);                          // x0,y0
-    p[1] = PX(3);                          // x1,y0
-    p[2] = PX(4);                          // x0,y1 (never above lo)
-    p[3] = PX(2);                          // x1,y1
-#undef PX
+}
+// The pin bits of channel value v at a matrix threshold.
+static inline uint8_t chan(int v, int th) { return (uint8_t)(lv_lo[v] + (lv_n[v] > th)); }
+
+static void build_pairs(void) {
+    channel_levels();
+    if (colour_mode == VGA_COLOUR_DITHER4) {
+        for (int y = 0; y < 4; y++)
+            for (int cp = 0; cp < 2; cp++) {
+                const uint8_t *th = M4[y] + 2 * cp;    // output columns 2cp, 2cp + 1
+                for (int gb = 0; gb < 256; gb++) {
+                    const int g = gb >> 4, b = gb & 15;
+                    const uint8_t p0 = (uint8_t)(SYNC_IDLE | chan(g, th[0]) << 2 | chan(b, th[0]));
+                    const uint8_t p1 = (uint8_t)(SYNC_IDLE | chan(g, th[1]) << 2 | chan(b, th[1]));
+                    m->q.gb[y][cp][gb] = (uint16_t)(p0 | p1 << 8);
+                }
+                for (int r = 0; r < 16; r++)
+                    m->q.r[y][cp][r] = (uint16_t)((SYNC_IDLE | chan(r, th[0]) << 4) |
+                                                  (SYNC_IDLE | chan(r, th[1]) << 4) << 8);
+            }
+        return;
+    }
+    for (int y = 0; y < 2; y++)
+        for (int c = 0; c < 4096; c++) {
+            const int r = c >> 8, g = (c >> 4) & 15, b = c & 15;
+            const int t0 = M2[y][0], t1 = M2[y][1];
+            const uint8_t p0 = (uint8_t)(SYNC_IDLE | chan(r, t0) << 4 | chan(g, t0) << 2 | chan(b, t0));
+            const uint8_t p1 = (uint8_t)(SYNC_IDLE | chan(r, t1) << 4 | chan(g, t1) << 2 | chan(b, t1));
+            m->pair[y][c] = (uint16_t)(p0 | p1 << 8);
+        }
+}
+
+// Live: the scanout reads the tables as they are rewritten (a frame or so of
+// mixed colours); hires rows take them per line through m->lut.
+void vga_set_colour(int mode) {
+    if (mode < 0 || mode > VGA_COLOUR_DITHER4) mode = VGA_COLOUR_DITHER;
+    if ((uint8_t)mode == colour_mode) return;
+    colour_mode = (uint8_t)mode;
+    if (started) build_pairs();
 }
 
 static void build_tables(void) {
-    for (int c = 0; c < 4096; c++) {
-        uint8_t p[4];
-        bayer4((uint16_t)c, p);
-        m->pair[0][c] = (uint16_t)((SYNC_IDLE | p[0]) | ((SYNC_IDLE | p[1]) << 8));
-        m->pair[1][c] = (uint16_t)((SYNC_IDLE | p[2]) | ((SYNC_IDLE | p[3]) << 8));
-    }
+    build_pairs();
     for (int t = 0; t < 4; t++) {
         const uint8_t idle = (t == 1) ? (SYNC_IDLE & ~BIT_VS) : SYNC_IDLE;
         memset(m->tmpl[t], idle, H_TOTAL);
@@ -111,10 +175,22 @@ static void __not_in_flash_func(render)(int t, uint32_t l) {
     const video_window_t *w = video_window();
     const int out = fb_out(l);
     const amiga_row_t *row = &fb[w->row + (out >> 1)];
+    const bool d4 = colour_mode == VGA_COLOUR_DITHER4;
     const uint16_t *pal = m->pair[out & 1];
+    const int lp = out & 3;                // 4x4: the line's matrix row
     uint16_t *dst = (uint16_t *)(m->tmpl[t] + H_SYNC + H_BP + w->x);
     if (row->mode == AMIGA_ROW_DIRECT) {
         const uint16_t *src = row->px.rgb + w->col;
+        if (d4) {
+            const uint16_t *g0 = m->q.gb[lp][0], *g1 = m->q.gb[lp][1];
+            const uint16_t *r0 = m->q.r[lp][0], *r1 = m->q.r[lp][1];
+            for (int x = 0; x < w->cols; x += 2) {
+                const uint32_t c0 = src[x], c1 = src[x + 1];
+                dst[x]     = g0[c0 & 0xFF] | r0[(c0 >> 8) & 15];
+                dst[x + 1] = g1[c1 & 0xFF] | r1[(c1 >> 8) & 15];
+            }
+            return;
+        }
         for (int x = 0; x < w->cols; x += 2) {
             dst[x]     = pal[src[x] & 0xFFF];
             dst[x + 1] = pal[src[x + 1] & 0xFFF];
@@ -128,37 +204,47 @@ static void __not_in_flash_func(render)(int t, uint32_t l) {
     // ~8200 cycles, and expanding through amiga_fb_line() and then the pair
     // table took more than that - the IRQs that piled up behind it were lost,
     // and with them the line count the sync templates follow.
+    // 4x4 has a byte per output column mod 4 (lut[0..3]); 2x2 one per column
+    // parity, its columns 2 and 3 the same as 0 and 1.
     uint8_t *d8 = m->tmpl[t] + H_SYNC + H_BP + w->x;
-    uint8_t *le = m->lut[0], *lo = m->lut[1];
+    uint8_t *l0 = m->lut[0], *l1 = m->lut[1], *l2 = d4 ? m->lut[2] : l0, *l3 = d4 ? m->lut[3] : l1;
     const int n = 2 * w->cols;             // output pixels, from column 2 * w->col
-    if (row->mode == AMIGA_ROW_LACE4) {
-        const uint16_t *rp = row->pal + 16 * (out & 1);
-        for (int i = 0; i < 16; i++) {
-            const uint16_t p = pal[rp[i] & 0xFFF];
-            le[i] = (uint8_t)p; lo[i] = (uint8_t)(p >> 8);
+    const bool lace = row->mode == AMIGA_ROW_LACE4;
+    const uint16_t *rp = lace ? row->pal + 16 * (out & 1) : row->pal;
+    const int ncol = lace ? 16 : 64;
+    if (d4) {
+        const uint16_t *g0 = m->q.gb[lp][0], *g1 = m->q.gb[lp][1];
+        const uint16_t *r0 = m->q.r[lp][0], *r1 = m->q.r[lp][1];
+        for (int i = 0; i < ncol; i++) {
+            const uint32_t c = rp[i];
+            const uint32_t a = g0[c & 0xFF] | r0[(c >> 8) & 15], b = g1[c & 0xFF] | r1[(c >> 8) & 15];
+            l0[i] = (uint8_t)a; l1[i] = (uint8_t)(a >> 8); l2[i] = (uint8_t)b; l3[i] = (uint8_t)(b >> 8);
         }
+    } else {
+        for (int i = 0; i < ncol; i++) {
+            const uint16_t p = pal[rp[i] & 0xFFF];
+            l0[i] = (uint8_t)p; l1[i] = (uint8_t)(p >> 8);
+        }
+    }
+    if (lace) {
         const uint8_t *src = row->px.nib[out & 1] + w->col;   // pixel 2c = high nibble of byte c
         for (int x = 0; x < n; x += 2) {
             const uint8_t b = src[x >> 1];
-            d8[x]     = le[b >> 4];
-            d8[x + 1] = lo[b & 15];
+            d8[x]     = (x & 2 ? l2 : l0)[b >> 4];
+            d8[x + 1] = (x & 2 ? l3 : l1)[b & 15];
         }
         return;
     }
-    for (int i = 0; i < 64; i++) {         // AMIGA_ROW_IDX8
-        const uint16_t p = pal[row->pal[i] & 0xFFF];
-        le[i] = (uint8_t)p; lo[i] = (uint8_t)(p >> 8);
-    }
-    const uint8_t *src = row->px.idx + 2 * w->col;
+    const uint8_t *src = row->px.idx + 2 * w->col;   // AMIGA_ROW_IDX8
     uint32_t *d32 = (uint32_t *)d8;
     if (((uintptr_t)d8 & 3) == 0 && (n & 3) == 0) {
         for (int x = 0; x < n; x += 4)
-            d32[x >> 2] = (uint32_t)le[src[x] & 63] | (uint32_t)lo[src[x + 1] & 63] << 8 |
-                          (uint32_t)le[src[x + 2] & 63] << 16 | (uint32_t)lo[src[x + 3] & 63] << 24;
+            d32[x >> 2] = (uint32_t)l0[src[x] & 63] | (uint32_t)l1[src[x + 1] & 63] << 8 |
+                          (uint32_t)l2[src[x + 2] & 63] << 16 | (uint32_t)l3[src[x + 3] & 63] << 24;
     } else {
         for (int x = 0; x < n; x += 2) {
-            d8[x]     = le[src[x] & 63];
-            d8[x + 1] = lo[src[x + 1] & 63];
+            d8[x]     = (x & 2 ? l2 : l0)[src[x] & 63];
+            d8[x + 1] = (x & 2 ? l3 : l1)[src[x + 1] & 63];
         }
     }
 }
@@ -199,6 +285,7 @@ void vga_start(const amiga_row_t *framebuffer) {
     if (!m) panic("VGA: no memory");
 #endif
     build_tables();
+    started = true;
     if (fb_out(0) >= 0) render(2, 0);
 
 #if VGA_BASE_PIN >= 32

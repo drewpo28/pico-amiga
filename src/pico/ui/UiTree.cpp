@@ -109,6 +109,12 @@ static const Option opt_theme[] = {
 static const Option opt_corners[] = {
     { "Square", 0 }, { "Rounded", 1 },
 };
+// Video > Output > Colour on VGA (video_vga.c): 2 bits a channel on the ladder.
+static const Option opt_vga_colour[] = {
+    { "Dither 2x2 (13 levels)", 0, "Dither" }, { "Dither 4x4 (49 levels)", 3, "Dither 4x4" },
+    { "Checkerboard (7 levels)", 1, "Checker" },
+    { "Solid (4 levels)", 2, "Solid" },
+};
 static const Option opt_vga_solid[] = {
     { "Dithered (full colour)", 0, "Dithered" }, { "Solid (VGA grid)", 1, "Solid" },
 };
@@ -1028,6 +1034,7 @@ static const Node kVideo[] = {
     NM_HEAD   ("Output", nullptr),
     NM_RADIO_D(NM_IND "Mode", SET_VIDEO_MODE, videoModeOpts, nullptr),
     NM_BOOL   (NM_IND "Capture card mode", SET_HDMI_CAPTURE, p_pioHdmi),
+    NM_RADIO  (NM_IND "Colour", SET_VGA_COLOUR, opt_vga_colour, video_is_vga),
     NM_HEAD   ("Picture", nullptr),
     NM_RADIO  (NM_IND "Position", SET_HPOS, opt_hpos, nullptr),
     NM_BOOL   (NM_IND "Vertical centring", SET_VCENTRE, nullptr),

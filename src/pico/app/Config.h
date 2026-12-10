@@ -42,6 +42,7 @@ public:
     static bool     vcentre;        // centre short pictures vertically (amiga_set_vcentre)
     static bool     disk_led;       // Video > Picture > Drive icon (UiStats.cpp)
     static bool     frame_skip;     // Video > Picture > Skip frames when late (main.c, amiga_set_render_skip)
+    static uint8_t  vga_colour;     // Video > Output > Colour on VGA: 0 Bayer 2x2, 1 checkerboard, 2 solid, 3 Bayer 4x4 (vga_set_colour)
 
     // Machine (machine.cpp)
     static std::string hdf;         // the IDE master's hard disk image (card path), "" = none

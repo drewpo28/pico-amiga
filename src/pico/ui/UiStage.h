@@ -80,7 +80,9 @@ enum SettingFlags : uint16_t {
     /* Machine > A600 / A1200 > Fast RAM: a Zorro II board; a cold start of either */ \
     X(SET_FAST_RAM,    AC_LIVE, 0,                             get_fastram,   put_fastram,   hook_fastram) \
     /* Options > Overclock > SD card high speed: sdcard_set_high_speed, live both ways */ \
-    X(SET_SD_HS,       AC_LIVE, 0,                             get_sdhs,      put_sdhs,      hook_sdhs)
+    X(SET_SD_HS,       AC_LIVE, 0,                             get_sdhs,      put_sdhs,      hook_sdhs) \
+    /* Video > Output > Colour (VGA): vga_set_colour, live */ \
+    X(SET_VGA_COLOUR,  AC_LIVE, F_PREVIEW,                     get_vgacolour, put_vgacolour, hook_vgacolour)
 
 #define NM_X_ENUM(id, cls, flags, g, p, h) id,
 enum SettingId : uint16_t {

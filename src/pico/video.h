@@ -62,3 +62,7 @@ uint32_t vga_frames(void);
 uint32_t vga_lines(void);
 uint32_t vga_frame_lines(void);
 uint32_t vga_late_lines(void);
+// Video > Output > Colour (Config::vga_colour): how a 4-bit channel reaches the
+// ladder's 2 bits.  Live; before vga_start it only picks the first tables.
+enum { VGA_COLOUR_DITHER, VGA_COLOUR_CHECKER, VGA_COLOUR_SOLID, VGA_COLOUR_DITHER4 };
+void vga_set_colour(int mode);

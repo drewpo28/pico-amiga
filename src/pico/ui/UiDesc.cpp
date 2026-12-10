@@ -310,6 +310,21 @@ static int describeKick(int32_t v, DescLine* out, int max) {
 static int describeOther(uint16_t setting, int32_t v, DescLine* out, int max) {
     int n = 0;
     switch (setting) {
+    case SET_VGA_COLOUR:
+        switch (v) {
+        case 0: n = rule(out, n, max, "2x2 dither: smooth");
+                n = rule(out, n, max, "gradients, a visible");
+                n = rule(out, n, max, "dot pattern"); break;
+        case 1: n = rule(out, n, max, "Checkerboard only: a");
+                n = rule(out, n, max, "finer pattern, fewer");
+                n = rule(out, n, max, "shades"); break;
+        case 3: n = rule(out, n, max, "Every Amiga shade its");
+                n = rule(out, n, max, "own, over 2x2 pixels:");
+                n = rule(out, n, max, "a coarser pattern"); break;
+        case 2: n = rule(out, n, max, "64 colours, no pattern;");
+                n = rule(out, n, max, "gradients show steps"); break;
+        }
+        break;
     case SET_AUDIO_OUT:
         switch (v) {
         case 0: n = rule(out, n, max, "An I2S DAC if one is");

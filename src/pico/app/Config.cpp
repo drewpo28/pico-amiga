@@ -41,6 +41,7 @@ uint8_t  Config::hpos         = 0;
 bool     Config::vcentre      = false;
 bool     Config::disk_led     = true;
 bool     Config::frame_skip   = true;
+uint8_t  Config::vga_colour   = 0;
 bool     Config::sd_high_speed = true;
 uint8_t  Config::machine      = 0;
 uint8_t  Config::a600_chip    = 1;
@@ -209,6 +210,8 @@ void Config::load() {
     nvs_get_b  ("vcentre",       vcentre,      sts);
     nvs_get_b  ("disk_led",      disk_led,     sts);
     nvs_get_b  ("frame_skip",    frame_skip,   sts);
+    nvs_get_u8 ("vga_colour",    vga_colour,   sts);
+    if (vga_colour > 3) vga_colour = 0;
     nvs_get_b  ("sd_high_speed", sd_high_speed, sts);
 }
 
@@ -310,6 +313,7 @@ bool Config::save() {
     nvs_set_b(buf, "vcentre",       vcentre);
     nvs_set_b(buf, "disk_led",      disk_led);
     nvs_set_b(buf, "frame_skip",    frame_skip);
+    nvs_set_i(buf, "vga_colour",    vga_colour);
     nvs_set_b(buf, "sd_high_speed", sd_high_speed);
     // f_sync before the rename, so a stalled card cannot leave a half-written file
     // under the real name.

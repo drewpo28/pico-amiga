@@ -87,6 +87,7 @@ static uint32_t v_total() {
 
 extern "C" void video_select(void) {}
 extern "C" bool video_is_vga(void) { return false; }
+extern "C" void vga_set_colour(int) {}
 extern "C" int video_out(void) { return VIDEO_OUT_HSTX; }
 extern "C" int video_set_mode(int vm, int mhz) {
     if (!video_mode_timing(vm, VIDEO_OUT_HSTX, mhz, &video_cur_timing)) {
