@@ -50,11 +50,11 @@ static const Option opt_mouse_sens[] = {
     { "1/8", 32 }, { "1/4", 64 }, { "3/8", 96 }, { "1/2", 128 }, { "3/4", 192 },
     { "1:1", 256 }, { "x1.5", 384 }, { "x2", 512 },
 };
-// Audio > Output: Auto is the DAC it finds (or PWM) and HDMI as well; HDMI alone
-// is offered on an HDMI display.
+// Audio > Output: Auto is the DAC it finds (or PWM), never HDMI; HDMI is offered
+// on an HDMI display only.
 static const Option* audioOutOpts(uint8_t& cnt) {
     static const Option opts[] = {
-        { "Auto (DAC or PWM, and HDMI)", 0, "Auto" }, { "PWM", 1 }, { "I2S", 2 },
+        { "Auto (I2S or PWM)", 0, "Auto" }, { "PWM", 1 }, { "I2S", 2 },
         { "HDMI", 3 },
     };
     cnt = video_is_vga() ? 3 : 4;

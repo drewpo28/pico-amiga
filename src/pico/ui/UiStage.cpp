@@ -82,7 +82,10 @@ static void    put_df0disk(int32_t v) { Config::df0_disk = (uint8_t)v; }
 NM_INT_ACCESS (volume,    volume,     uint8_t)
 NM_BOOL_ACCESS(hdmiaudio, hdmi_audio)
 NM_BOOL_ACCESS(hdmicapture, hdmi_capture)
-NM_INT_ACCESS (audioout,  audio_out,  uint8_t)
+// HDMI (3), picked on an HDMI display, reads as Auto on VGA: the option is not
+// offered there and Auto is what runs (settings_audio_out).
+static int32_t get_audioout() { return Config::audio_out == 3 && video_is_vga() ? 0 : Config::audio_out; }
+static void    put_audioout(int32_t v) { Config::audio_out = (uint8_t)v; }
 NM_INT_ACCESS (cpumhz,    cpu_mhz,    uint16_t)
 NM_INT_ACCESS (vreg,      vreg_mv,    uint16_t)
 NM_INT_ACCESS (flashfreq, max_flash_freq, uint16_t)

@@ -313,12 +313,13 @@ static int describeOther(uint16_t setting, int32_t v, DescLine* out, int max) {
     case SET_AUDIO_OUT:
         switch (v) {
         case 0: n = rule(out, n, max, "An I2S DAC if one is");
-                n = rule(out, n, max, "found, else PWM; and");
-                n = rule(out, n, max, "HDMI on an HDMI display"); break;
+                n = rule(out, n, max, "found, else PWM"); break;
         case 1: n = rule(out, n, max, "The board's audio pins");
                 n = rule(out, n, max, "(an RC filter on them)"); break;
         case 2: n = rule(out, n, max, "An I2S DAC (PCM5102)"); break;
-        case 3: n = rule(out, n, max, "Sound in the HDMI"); n = rule(out, n, max, "signal only"); break;
+        case 3: n = rule(out, n, max, "Sound in the HDMI");
+                n = rule(out, n, max, "signal only (not for");
+                n = rule(out, n, max, "a DVI monitor)"); break;
         }
         n = sub(out, n, max, "Applies", "after a reboot", DESC_PLAIN);
         break;

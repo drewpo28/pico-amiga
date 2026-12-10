@@ -95,9 +95,9 @@ extern "C" void settings_apply_chip_bus(void) {
 
 extern "C" void settings_apply_sound(void) {
     audio_set_volume(Config::volume * 16);
-    // HDMI carries the sound in Auto (beside the DAC / PWM) and as the only output.
-    const int out = settings_audio_out();
-    hdmi_audio_set_enabled(out == 0 || out == 3);
+    // HDMI carries the sound only when picked: DVI monitors do not work with
+    // sound in the signal, so Auto leaves it off.
+    hdmi_audio_set_enabled(settings_audio_out() == 3);
 }
 
 namespace OSD {

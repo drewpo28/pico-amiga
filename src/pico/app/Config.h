@@ -27,12 +27,12 @@ public:
                                     //   vreq_voltage "1_60", pico-speccy's key and format)
     static uint16_t max_flash_freq; // flash SCK limit, MHz (default 66)
     static uint16_t max_psram_freq; // PSRAM SCK limit, MHz (default 166; 135 is the cap)
-    static uint8_t  audio_out;      // 0 auto (+ HDMI), 1 PWM, 2 I2S, 3 HDMI only (audio_out.c)
+    static uint8_t  audio_out;      // 0 auto (I2S or PWM), 1 PWM, 2 I2S, 3 HDMI only (audio_out.c)
     static bool     dbg_uart;       // Debug > UART log (dbg_uart.c)
     static bool     pcprof;         // Debug > PC profiler (board_pcprof; never saved)
     // Sound
     static uint8_t  volume;         // 0..16 (16 = full scale)
-    static bool     hdmi_audio;     // retired: HDMI audio is audio_out 0 (with the DAC) or 3
+    static bool     hdmi_audio;     // retired: HDMI audio is audio_out 3
     static bool     hdmi_capture;   // Video > Output > Capture card mode (PIO HDMI, tmds_pio.h)
 
     // Video
