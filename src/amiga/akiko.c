@@ -652,8 +652,13 @@ static void bput(uint32_t a, uint8_t v) {
         addr_misc &= 0x00FFFC00u;
         break;
     case 0x18: intreq &= ~INT_SUBCODE; break;
-    case 0x1D: intreq &= ~INT_TXDMADONE; txcmp = v; tx_delay = 3; break;
-    case 0x1F: intreq &= ~INT_RXDMADONE; rxcmp = v; rx_delay = 3; break;
+    // A ring's end: a new one clears its DMA-done.  The same end again once the
+    // ring is there (the ROM re-arms rxcmp at 113760 before a command) leaves it
+    // set: cleared, the reply's first byte, delivered meanwhile, was lost - the
+    // drive held the rest and took no command (Cannon Fodder's loading stalled
+    // ~2 minutes when its game code kept the driver away for 50 frames).
+    case 0x1D: if (v != txcmp || txinx != v) intreq &= ~INT_TXDMADONE; txcmp = v; tx_delay = 3; break;
+    case 0x1F: if (v != rxcmp || rxinx != v) intreq &= ~INT_RXDMADONE; rxcmp = v; rx_delay = 3; break;
     case 0x20: case 0x21:
         tmp = pbx;
         put_long(&pbx, (int)a - 0x20 + 2, v);

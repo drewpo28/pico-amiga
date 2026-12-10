@@ -193,8 +193,18 @@ AMIGA_HOT static void bus_wait(int h0, int h1) {
         if (!over8) return;
     }
     const uint32_t stall8 = over8 + A.bus_rem8;
-    const uint32_t cc = stall8 / 8;
+    uint32_t cc = stall8 / 8;
     A.bus_rem8 = (uint8_t)(stall8 % 8);
+    // Into the next line by one slice at most: the wait is charged after the
+    // slice, in one block, and a loop polling the custom registers faster than
+    // the bus serves them (Cannon Fodder CD32's fade: move.l $dff004 until line
+    // 0, with the interrupts off) was carried over the whole of line 0 at every
+    // frame's end - the beam never read 0 and the loader waited for good (hw
+    // 2026-12-10, 377,800 VHPOSR reads a second, none on line 0; the bench's
+    // timing missed it).  The real CPU only polls slower; it still sees every
+    // line.  The rest is forgiven.
+    const uint64_t cap = A.line_cyc + 2u * (AMIGA_CC_PER_LINE + SLICE_CC);
+    if (A.cpu_cyc + 2u * cc > cap) cc = A.cpu_cyc < cap ? (uint32_t)((cap - A.cpu_cyc) / 2) : 0;
     A.cpu_cyc += 2u * cc;
     A.bus_stall += cc;
 }
