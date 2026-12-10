@@ -342,9 +342,12 @@ Step 4 - Lisa: the picture (host):
 
 - [x] 256 colour registers: BPLCON3 BANK (bits 13-15) picks 32 of them,
       LOCT (bit 9) picks the low nibbles; a write with LOCT=0 sets both halves,
-      as on the chip. We keep 24 bits per register (for snapshots and a
-      later wider output) but render the top 12 bits, so a LOCT=1 write changes nothing on screen and is dropped before
-      the queue (keeps copper rainbows that write both halves cheap)
+      as on the chip. The registers are 12 bits (`color[256]`, uint16_t): the
+      output's depth. A LOCT=1 write changes nothing on screen and is dropped
+      before the queue (keeps copper rainbows that write both halves cheap), so
+      the low nibbles are kept nowhere and a snapshot restores the 12-bit
+      palette. A wider output (docs/frank-sdk/video-v2.md: XRGB8888 lines on
+      HSTX) would need 24-bit registers and a LOCT path first
 - [x] lut[] / lut_pf[] grow from 64 to 256 entries (+~400 B); the pf value is
       already a byte per pixel. The c2p for 7-8 planes (bytewise tables or the
       SIO interpolators, section 2) - 8 planes is a third more work than 6
@@ -364,8 +367,8 @@ Step 4 - Lisa: the picture (host):
       possible; a DIRECT 720-pixel row (1440 B) neither. Count how often games
       hit it before considering more
 - [ ] LACE4 (16 colours per field line) falls back the same way (section 3)
-- [x] State: the 256 x 24-bit palette, BPLCON4, FMODE, bplpt[6..7] at the end
-      of the Denise block
+- [x] State: the 256 x 12-bit palette (entries 32..255 after the OCS 32),
+      BPLCON4, FMODE, bplpt[6..7] at the end of the Denise block
 
 Step 5 - checks and the board:
 
