@@ -181,7 +181,10 @@ static uint8_t *nvram_get(bool cd32) {
     return s_nvram;
 }
 
+static void cd_topup(void);
+
 void machine_frame(void) {
+    cd_topup();
     if (!s_nvram) return;
     if (amiga_cd_nvram_dirty()) s_nvram_wait = 50;
     if (!s_nvram_wait || --s_nvram_wait) return;
@@ -196,20 +199,26 @@ void machine_frame(void) {
 // The disc: the TOC and one open track file on the heap while it is in (a sheet
 // with a file a track has one open at a time).  Akiko asks for a sector 75 or
 // 150 times a second (cd_sector, from the emulation).
-// Reading ahead: a sector asked for is read with the ones after it in one go
-// (CD_RUN: 16 KB of a 2048-byte track - one multi-block command, ~5 ms at the
-// card's 30 MHz) into PSRAM and the next ones come from there.  One command a
-// sector cost ~1.5-2.5 ms each, three a frame at double speed: Cannon Fodder's
-// loading fell to 40 fps (the PERF line's `oth` 8 ms, 2026-11-10).  The track
-// file has FatFs's cluster map (fast seek), as the HDF: a seek back does not
-// walk the FAT chain from the file's start.
-#define CD_RUN 8
+// Reading ahead, a few sectors a frame: the buffer (CD_AHEAD of PSRAM) is a ring
+// of whole sectors, topped up between frames (machine_frame) by CD_STEP sectors in
+// one multi-block command while it has room - about what a double-speed drive
+// takes a frame (150 a second) - and the sectors asked for come from there.  A
+// sector it does not hold (a seek, or the ring ran dry) reads CD_STEP at once.
+// One command a sector cost ~1.5-2.5 ms each, three a frame at double speed:
+// Cannon Fodder's loading fell to 40 fps (the PERF line's `oth` 8 ms,
+// 2026-11-10); 8 sectors in one go (16 KB, ~5-11 ms) then came as a lump in one
+// frame in every few.  The ring holds a multiple of CD_STEP sectors and is
+// filled CD_STEP at a time from where it started (c_base), so a read never
+// wraps.  The track file has FatFs's cluster map (fast seek), as the HDF: a seek
+// back does not walk the FAT chain from the file's start.
+#define CD_STEP 3
 struct CdDisc {
     cd_toc_t toc;
     FIL f;
     DWORD map[64];
     int open;                           // the file f is, -1 = none
-    uint32_t c_lsn, c_n, c_ss;          // the sectors in the read-ahead buffer, their stored size
+    uint32_t c_lsn, c_n, c_ss;          // the sectors in the ring (c_lsn on), their stored size
+    uint32_t c_base, c_end, c_cap;      // the ring's first sector (slot 0), its run's end, its size in sectors
     int c_mode;
     std::string dir;
     std::vector<std::string> names;     // the sheet's FILEs
@@ -242,22 +251,61 @@ static bool cd_read_cb(void *ctx, int index, uint32_t off, void *dst, uint32_t l
     UINT n = 0;
     return f_lseek(&d->f, off) == FR_OK && f_read(&d->f, dst, len, &n) == FR_OK && n == len;
 }
-// The sector as its file holds it, from the read-ahead buffer (filled from lsn on
-// when it is not there); NULL: in no track, unreadable, or no buffer.
+static uint8_t *cd_ring(void) {
+    return s_dms_area && s_dms_size + CD_AHEAD <= s_dms_total - s_fast_size ? s_dms_area + s_dms_total - CD_AHEAD : NULL;
+}
+static uint8_t *cd_slot(const CdDisc *d, uint8_t *buf, uint32_t lsn) {
+    return buf + (lsn - d->c_base) % d->c_cap * d->c_ss;
+}
+// The next CD_STEP sectors (fewer at the run's end) after the ring's last; false:
+// a read error (the ring is dropped: the next sector starts a new one, in step).
+static bool cd_fill(CdDisc *d, uint8_t *buf) {
+    const uint32_t next = d->c_lsn + d->c_n;
+    uint32_t n = d->c_end - next;
+    if (n > CD_STEP) n = CD_STEP;
+    if (!n || d->c_n + n > d->c_cap) return true;
+    int file, mode;
+    uint32_t off, ss, run;
+    if (!cd_locate(&d->toc, next, &file, &off, &ss, &mode, &run) || !cd_read_cb(d, file, off, cd_slot(d, buf, next), n * ss)) {
+        d->c_n = d->c_cap = 0;
+        return false;
+    }
+    d->c_n += n;
+    return true;
+}
+// The sector as its file holds it, from the ring (read at once when it is not
+// there); NULL: in no track, unreadable, or no buffer.
 static const uint8_t *cd_cached(CdDisc *d, uint32_t lsn) {
-    uint8_t *buf = s_dms_area && s_dms_size + CD_AHEAD <= s_dms_total - s_fast_size ? s_dms_area + s_dms_total - CD_AHEAD : NULL;
+    uint8_t *buf = cd_ring();
     if (!buf) return NULL;
-    if (lsn < d->c_lsn || lsn >= d->c_lsn + d->c_n) {
+    if (d->c_n && lsn >= d->c_lsn && lsn < d->c_lsn + d->c_n) {
+        d->c_n -= lsn - d->c_lsn;                    // the ones before it are done with
+        d->c_lsn = lsn;
+        return cd_slot(d, buf, lsn);
+    }
+    if (d->c_cap && lsn == d->c_lsn + d->c_n && lsn < d->c_end) {
+        d->c_lsn = lsn;                              // ran dry: the next ones now, in step
+        d->c_n = 0;
+    } else {                                         // a seek: a new ring from lsn
         int file, mode;
         uint32_t off, ss, run;
         d->c_n = 0;
+        d->c_cap = 0;
         if (!cd_locate(&d->toc, lsn, &file, &off, &ss, &mode, &run)) return NULL;
-        uint32_t n = run < CD_RUN ? run : CD_RUN;
-        if (n * ss > CD_AHEAD) n = CD_AHEAD / ss;
-        if (!cd_read_cb(d, file, off, buf, n * ss)) return NULL;
-        d->c_lsn = lsn; d->c_n = n; d->c_ss = ss; d->c_mode = mode;
+        d->c_base = d->c_lsn = lsn;
+        d->c_end = lsn + run;
+        d->c_ss = ss;
+        d->c_mode = mode;
+        d->c_cap = CD_AHEAD / ss / CD_STEP * CD_STEP;
     }
-    return buf + (lsn - d->c_lsn) * d->c_ss;
+    if (!cd_fill(d, buf) || !d->c_n) return NULL;
+    return cd_slot(d, buf, lsn);
+}
+// Between frames: CD_STEP more sectors while the ring has room for them.
+static void cd_topup(void) {
+    CdDisc *d = s_cd;
+    if (!d || !d->c_cap || !d->c_n) return;
+    if (uint8_t *buf = cd_ring()) cd_fill(d, buf);
 }
 static int cd_sector(void *, uint32_t lsn, uint8_t *dst) {
     CdDisc *d = s_cd;
@@ -293,7 +341,7 @@ bool machine_set_cd(const char *path) {
     CdDisc *d = new (std::nothrow) CdDisc;
     if (!d) return false;
     d->open = -1;
-    d->c_n = 0;
+    d->c_lsn = d->c_n = d->c_cap = 0;
     const std::string p = path;
     d->dir = p.substr(0, p.find_last_of('/') + 1);
     const size_t dot = p.find_last_of('.');
