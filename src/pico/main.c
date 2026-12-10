@@ -317,7 +317,12 @@ int main(void) {
         ui_stats_frame(emu_us, skip);
         machine_frame();
         perf_log_frame(emu_us, skip);
-        // LED: slow blink = no keyboard, fast blink = keyboard mounted, steady = key held.
-        led(input_key_held() || (frame & (input_keyboard_mounted() ? 8 : 32)) != 0);
+        // LED: blinks only for the first 3 s after power-on (a board reboot
+        // included) and after a hard reset of the Amiga (a machine or Kickstart
+        // change) - slow = no keyboard, fast = keyboard mounted - then off.
+        enum { BLINK_FRAMES = 150 };
+        static uint32_t blink_from, resets_seen;
+        if (machine_hard_resets() != resets_seen) { resets_seen = machine_hard_resets(); blink_from = frame; }
+        led(frame - blink_from < BLINK_FRAMES && (frame & (input_keyboard_mounted() ? 8 : 32)) != 0);
     }
 }

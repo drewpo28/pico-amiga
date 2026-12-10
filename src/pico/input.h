@@ -12,7 +12,6 @@ void input_frame(void);              // once per frame: keys, joystick and mouse
 bool input_reset_requested(void);    // Shift+F12 pressed (or the menu asked) since the last call
 void input_request_reset(void);      // the menu's "Reset the Amiga"
 bool input_keyboard_mounted(void);   // a USB keyboard is enumerated
-bool input_key_held(void);           // any keyboard key or modifier down right now
 
 #ifdef __cplusplus
 }

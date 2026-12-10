@@ -612,8 +612,3 @@ bool input_reset_requested(void) {
 }
 
 bool input_keyboard_mounted(void) { return input_devices_keyboard_mounted(); }
-
-bool input_key_held(void) {
-    for (int i = 0; i < 256; i++) if (pressed_key[i]) return true;
-    return false;
-}

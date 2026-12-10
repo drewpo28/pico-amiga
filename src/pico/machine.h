@@ -38,6 +38,9 @@ bool machine_select_rom(amiga_config_t *cfg);
 // The menu changed Config::kick or Config::machine: swap the ROM and the model
 // in and hard-reset the Amiga.
 bool machine_apply_kickstart(void);
+// How many times machine_apply_kickstart() hard-reset the Amiga (main.c blinks
+// the LED after each).
+uint32_t machine_hard_resets(void);
 // Config::machine.  The A600 runs on the A500+'s memory layout (1 MB of chip RAM
 // over chip_ram and slow_ram) and adds Gayle.
 // The A1200: a 68EC020 at 14 MHz, 2 MB of chip RAM (needs the 2 MB chip area:

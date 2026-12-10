@@ -624,6 +624,8 @@ bool machine_set_hdf_raw(int u, int part, uint32_t lba, uint32_t len, bool writa
     return ok;
 }
 
+static uint32_t s_hard_resets;
+
 bool machine_apply_kickstart(void) {
     amiga_config_t c;
     memset(&c, 0, sizeof c);
@@ -639,8 +641,11 @@ bool machine_apply_kickstart(void) {
     hdf_attach(1);
     machine_apply_drives();                 // the CD32 has none; the others get theirs back
     amiga_reset(true);
+    s_hard_resets++;
     return true;
 }
+
+uint32_t machine_hard_resets(void) { return s_hard_resets; }
 
 const char *machine_rom_name(void) { return s_rom_name; }
 
