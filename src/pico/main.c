@@ -116,6 +116,8 @@ static void __attribute__((noreturn)) fail(uint16_t colour) {
 
 // drivers/sdcard: the SPI divider follows clk_sys, re-derived after a clock change.
 void sdcard_reclock(void);
+extern volatile uint8_t  g_sd_hs_mode;   // 0 default, 0x80 the card has no high speed, 0x81 none passed, else on
+extern volatile uint32_t g_sd_sck_hz;    // the card's SCK now
 
 // A DBG_UART_DEFAULT_ON build logs from the first line, whatever the card says,
 // each boot step flushed before the next: where a board stops is the last line.
@@ -146,10 +148,16 @@ int main(void) {
     const int mhz = clock_overclock(settings_cpu_mhz(), settings_flash_mhz(), settings_vreg_mv());
     dbg_uart_reclock();
     BOOT_STEP("clk_sys %d MHz", mhz);
-    if (card) sdcard_reclock();
     if (dbg_uart_start(settings_dbg_uart()))
         printf("\npico-amiga " PORT_VERSION ": %d MHz, flash <= %d MHz, card %s, flash QE %u\n",
                mhz, settings_flash_mhz(), card ? "ok" : "none", board_flash_qe());
+    // After the log is up: the high speed self-test at the new clock logs its
+    // "[SD] high speed" lines (the mount's, at the boot clock, went nowhere).
+    if (card) {
+        sdcard_reclock();
+        printf("sd: %s, %u kHz\n", g_sd_hs_mode == 0 ? "default speed" : g_sd_hs_mode == 0x80 ? "no high speed (card)"
+               : g_sd_hs_mode == 0x81 ? "high speed failed its self-test" : "high speed", (unsigned)(g_sd_sck_hz / 1000));
+    }
     // PSRAM first: its bring-up runs QMI direct mode, during which nothing on
     // either core may fetch from flash (core 1 is not started yet, USB is off).
     // RP2350A carriers wire CS1 to BUTTER_PSRAM_GPIO, RP2350B modules to 47.

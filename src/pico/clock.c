@@ -71,6 +71,14 @@ int clock_overclock(int mhz, int flash_mhz, int vreg_mv) {
         flash_timings_transition(boot_mhz, applied);
         set_sys_clock_khz((uint32_t)applied * 1000, true);
     }
+    // clk_peri (the UART, I2C and the SD card's SPI): SDK 2.x leaves it on the
+    // USB PLL's 48 MHz, which held the SD card's hardware SPI at 24 MHz (/2).
+    // From clk_sys, divided to 300 MHz at most (252 at 504 and 252, 189 at 378):
+    // the SPI's even dividers then reach 42 / 47.25 MHz for a card in high speed.
+    // dbg_uart_reclock() and the SD driver re-derive their rates from it.
+    const uint32_t sys = clock_get_hz(clk_sys);
+    const uint32_t div = (sys + 300000000u - 1u) / 300000000u;
+    clock_configure_int_divider(clk_peri, 0, CLOCKS_CLK_PERI_CTRL_AUXSRC_VALUE_CLK_SYS, sys, div);
     if (flash_mhz >= 33 && flash_mhz <= 166) flash_max_mhz = flash_mhz;
     flash_timings(applied);
     return applied;

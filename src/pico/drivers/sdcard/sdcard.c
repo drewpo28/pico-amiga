@@ -17,9 +17,8 @@
 #include <stdlib.h>	/* free(): the self-test buffer */
 
 void sd_async_quiesce(void);   /* below, with disk_read */
-#ifdef SDCARD_PIO
 static void sd_pick_hs_program(void);   /* below, with CMD6 */
-#endif
+static void sd_try_high_speed(void);    /* PICO-AMIGA: sdcard_reclock retries it */
 
 /* PICO-AMIGA: pico-speccy's tryMalloc / Debug::log are the heap's malloc (NULL
  * fails the self-test: the card stays at default speed) and a printf line (the
@@ -175,7 +174,8 @@ static inline void cs_deselect(uint cs_pin) {
     asm volatile("nop \n nop \n nop"); // FIXME
 }
 
-/* SD high-speed mode (CMD6 function 1, SCK up to 50 MHz) — PIO path only.
+/* SD high-speed mode (CMD6 function 1, SCK up to 50 MHz) — PIO path (PICO-AMIGA:
+ * and the hardware-SPI path, where g_sd_hs_mode is the clk_peri divider in use).
  *   g_sd_hs_mode  0 = default speed (25 MHz program), 1 = spi_cpha0_hs4,
  *                 2 = spi_cpha0_hs5, 3 = spi_cpha0_hs6, 0x80 = the card has no CMD6/HS,
  *                 0x81 = the card switched but no HS program passed the CRC
@@ -278,6 +278,29 @@ static void pio_apply_mode(uint8_t mode)
     gpio_set_drive_strength(SDCARD_PIN_SPI0_SCK,  hs ? GPIO_DRIVE_STRENGTH_8MA : GPIO_DRIVE_STRENGTH_4MA);
     gpio_set_drive_strength(SDCARD_PIN_SPI0_MOSI, hs ? GPIO_DRIVE_STRENGTH_8MA : GPIO_DRIVE_STRENGTH_4MA);
 }
+#else
+/* PICO-AMIGA: high speed on the hardware-SPI path (MURM, MURM2, PICO_PC, ZERO2).
+ * The PL022's SCK is clk_peri / an even divider; clk_peri is clk_sys divided to
+ * 300 MHz at most (clock.c): 252 MHz at 504 and 252, 189 at 378.  CLK_FAST's 30
+ * MHz is then 25.2 (/10), or 23.6 at 378 (/8). A card in high speed mode is good
+ * for 50, so the even dividers under that are tried, fastest first, each behind
+ * the same CRC16 self-test (sd_pick_hs_program): 42 / 31.5 MHz, at 378 47.25 /
+ * 31.5.  s_spi_div is the
+ * divider in use, 0 = CLK_FAST; s_spi_fast what FCLK_FAST sets. */
+static uint32_t s_spi_div = 0;
+static uint32_t s_spi_fast = CLK_FAST;
+
+static void spi_apply_div(uint32_t div)
+{
+    s_spi_div = div;
+    s_spi_fast = div ? clock_get_hz(clk_peri) / div : CLK_FAST;
+    g_sd_sck_hz = spi_set_baudrate(SDCARD_SPI_BUS, s_spi_fast);
+    /* The pads as on the PIO path at 42 MHz: fast edges and 8 mA on SCK and MOSI. */
+    gpio_set_slew_rate(SDCARD_PIN_SPI0_SCK,  div ? GPIO_SLEW_RATE_FAST : GPIO_SLEW_RATE_SLOW);
+    gpio_set_slew_rate(SDCARD_PIN_SPI0_MOSI, div ? GPIO_SLEW_RATE_FAST : GPIO_SLEW_RATE_SLOW);
+    gpio_set_drive_strength(SDCARD_PIN_SPI0_SCK,  div ? GPIO_DRIVE_STRENGTH_8MA : GPIO_DRIVE_STRENGTH_4MA);
+    gpio_set_drive_strength(SDCARD_PIN_SPI0_MOSI, div ? GPIO_DRIVE_STRENGTH_8MA : GPIO_DRIVE_STRENGTH_4MA);
+}
 #endif
 
 /* The card only guarantees 100-400 kHz until it has been initialised — the
@@ -297,7 +320,7 @@ static void FCLK_SLOW(void)
 static void FCLK_FAST(void)
 {
 #ifndef SDCARD_PIO
-    spi_set_baudrate(SDCARD_SPI_BUS, CLK_FAST);
+    spi_set_baudrate(SDCARD_SPI_BUS, s_spi_fast);   /* PICO-AMIGA: CLK_FAST, or the high speed rate */
 #else
     pio_sm_set_clkdiv(pio_spi.pio, pio_spi.sm, pio_div_fast);
     pio_sm_clkdiv_restart(pio_spi.pio, pio_spi.sm);
@@ -350,6 +373,8 @@ void init_spi(void)
 	gpio_set_function(SDCARD_PIN_SPI0_MOSI, GPIO_FUNC_SPI);
 
 	spi_init(SDCARD_SPI_BUS, CLK_SLOW);
+	spi_apply_div(0);			/* PICO-AMIGA: a card initialised again starts at default speed */
+	spi_set_baudrate(SDCARD_SPI_BUS, CLK_SLOW);
 
 	/* SPI0 parameter config */
 	spi_set_format(SDCARD_SPI_BUS,
@@ -413,8 +438,13 @@ void sdcard_reclock(void)
 #ifdef SDCARD_PIO
 	if (s_pio_mode) { sd_pick_hs_program(); return; }	/* HS: the new rate must pass the self-test too */
 	pio_div_fast = pio_fast_div(s_pio_mode);
+#else
+	if (s_spi_div) { sd_pick_hs_program(); return; }	/* PICO-AMIGA: as the PIO path */
 #endif
 	FCLK_FAST();
+	/* PICO-AMIGA: nothing passed at the boot clock (or the card was mounted at
+	 * it): the working clock gets its own try. */
+	if (g_sd_hs_mode == 0x81 && s_hs_enabled) sd_try_high_speed();
 }
 
 /* Exchange a byte */
@@ -611,9 +641,8 @@ BYTE send_cmd (		/* Return value: R1 resp (bit7==1:Failed to send) */
 }
 
 /*-----------------------------------------------------------------------*/
-/* High-speed mode (CMD6) — PIO path                                     */
+/* High-speed mode (CMD6)                                                */
 /*-----------------------------------------------------------------------*/
-#ifdef SDCARD_PIO
 /* CRC-16/XMODEM (poly 0x1021, init 0): the CRC the card appends to every data
  * block, which every data path discards. Bitwise: it runs once per mount over
  * 32 KB (~4 ms at 378 MHz), not worth a table in flash. */
@@ -651,6 +680,8 @@ static int sd_switch_hs(int on)
 	if (!sd_cmd6(on ? 0x80FFFFF1 : 0x80FFFFF0, st)) return 0;
 	return (st[16] & 0x0F) == (on ? 1 : 0);
 }
+
+#ifdef SDCARD_PIO
 
 /* The failing rate may have left the card streaming a CMD18 or half-way through
  * a response. Back on the default program, stop it and get a valid R1 before
@@ -791,6 +822,94 @@ static void sd_try_high_speed(void)
 	if (!sd_switch_hs(1)) { g_sd_hs_mode = 0x80; return; }
 	sd_pick_hs_program();
 }
+#else
+/* PICO-AMIGA: the hardware-SPI path's counterparts of the above. */
+
+/* As sd_resync: back at CLK_FAST, stop a CMD18 the failing rate may have left
+ * running and get a valid R1 before the next rate is judged. */
+static void sd_resync(void)
+{
+	spi_apply_div(0);
+	send_cmd(CMD12, 0);
+	deselect();
+	for (int i = 0; i < 10; i++) xchg_spi(0xFF);
+	send_cmd(CMD13, 0);
+	xchg_spi(0xFF);
+	deselect();
+}
+
+/* As sd_hs_selftest at the rate set now: 4 CMD18 bursts of 32 sectors spread
+ * over the card, every block's CRC16 checked; one bad block fails the rate.
+ * The PL022 has no FIFO stall to look for: a failing burst logs how far it got.
+ * Leaves CLK_FAST after a failure. 1 = clean. */
+static int sd_hs_selftest(uint32_t div)
+{
+	BYTE *buf = (BYTE *)tryMalloc(512);
+	if (!buf) return 0;
+	const uint32_t khz = g_sd_sck_hz / 1000u;
+	DWORD cap = 0;
+	if (disk_ioctl(0, GET_SECTOR_COUNT, &cap) != RES_OK || cap < 128) cap = 128;
+	const DWORD starts[4] = { 0, cap / 4, cap / 2, cap - cap / 4 };
+	int ok = 1;
+	for (int s = 0; s < 4 && ok; s++) {
+		DWORD sect = starts[s];
+		if (sect > cap - 32) sect = cap - 32;
+		const DWORD addr = (CardType & CT_BLOCK) ? sect : sect * 512;
+		const BYTE r1 = send_cmd(CMD18, addr);
+		if (r1 != 0) {
+			debug_log("[SD] spi /%lu %lu kHz burst %d: CMD18 @%lu R1=%02x", (unsigned long)div, (unsigned long)khz, s, (unsigned long)sect, r1);
+			ok = 0; break;
+		}
+		int nbad = 0, tokfail = -1;
+		for (int b = 0; b < 32; b++) {
+			BYTE crc[2];
+			if (!rcvr_datablock(buf, 512, crc)) { tokfail = b; break; }
+			if (sd_crc16(buf, 512) != (WORD)((crc[0] << 8) | crc[1])) nbad++;
+		}
+		send_cmd(CMD12, 0);
+		deselect();
+		if (tokfail >= 0 || nbad) {
+			debug_log("[SD] spi /%lu %lu kHz burst %d: %d/32 bad CRC%s", (unsigned long)div, (unsigned long)khz, s, nbad,
+			          tokfail >= 0 ? (s_rx_bad_tok == 0xFF ? ", then no token in 200 ms" : ", then a bad token") : "");
+			ok = 0;
+		}
+	}
+	if (!ok) sd_resync();
+	free(buf);
+	return ok;
+}
+
+/* The card is in high-speed mode: the fastest even divider of clk_peri whose
+ * self-test passes stays; nothing passing puts the bus and the card back at
+ * default speed.  Also the re-check after a clk_sys change (sdcard_reclock). */
+static void sd_pick_hs_program(void)
+{
+	const uint32_t peri = clock_get_hz(clk_peri);
+	uint32_t base = 2;                          /* the divider CLK_FAST comes to */
+	while (peri / base > CLK_FAST) base += 2;
+	uint32_t div = (peri + 50000000u - 1u) / 50000000u;
+	div += div & 1u;
+	if (div < 2) div = 2;
+	for (int tries = 0; tries < 3 && div < base; tries++, div += 2) {
+		spi_apply_div(div);
+		const uint32_t khz = g_sd_sck_hz / 1000u;
+		const int ok = sd_hs_selftest(div);
+		debug_log("[SD] high speed: spi /%lu %lu kHz (clk_peri %lu MHz) %s", (unsigned long)div,
+		          (unsigned long)khz, (unsigned long)(peri / 1000000u), ok ? "OK" : "self-test FAILED");
+		if (ok) { g_sd_hs_mode = (uint8_t)div; return; }
+	}
+	spi_apply_div(0);
+	sd_switch_hs(0);
+	g_sd_hs_mode = 0x81;
+}
+
+static void sd_try_high_speed(void)
+{
+	g_sd_hs_mode = 0;
+	if (!s_hs_enabled || !(CardType & CT_SDC)) return;
+	if (!sd_switch_hs(1)) { g_sd_hs_mode = 0x80; return; }
+	sd_pick_hs_program();
+}
 #endif
 
 /* Config::sdHighSpeed. Live: off takes an HS card back to default speed at
@@ -808,6 +927,17 @@ void sdcard_set_high_speed(int enable)
 		sd_switch_hs(0);
 		g_sd_hs_mode = 0;
 	} else if (enable && !s_pio_mode) {
+		sd_try_high_speed();
+	}
+#else
+	/* PICO-AMIGA: the same on the hardware-SPI path */
+	if ((Stat & STA_NOINIT) || get_core_num() != 0) return;
+	sd_async_quiesce();
+	if (!enable && s_spi_div) {
+		spi_apply_div(0);
+		sd_switch_hs(0);
+		g_sd_hs_mode = 0;
+	} else if (enable && !s_spi_div) {
 		sd_try_high_speed();
 	}
 #endif
@@ -894,9 +1024,7 @@ DSTATUS disk_initialize (
 	if (ty) {			/* OK */
 		FCLK_FAST();			/* Set fast clock */
 		Stat &= ~STA_NOINIT;	/* Clear STA_NOINIT flag */
-#ifdef SDCARD_PIO
-		sd_try_high_speed();	/* CMD6 + the hs4/hs5 program, behind the CRC self-test */
-#endif
+		sd_try_high_speed();	/* CMD6 + the hs4/hs5 program (PICO-AMIGA: or an SPI divider), behind the CRC self-test */
 	} else {			/* Failed */
 		Stat = STA_NOINIT;
 	}

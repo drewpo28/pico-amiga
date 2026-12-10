@@ -153,6 +153,7 @@ extern "C" void audio_set_volume(int q8) { audio_volume_q8 = (int16_t)(q8 < 0 ? 
 extern "C" void hdmi_audio_set_enabled(bool) {}
 extern "C" void sdcard_reclock(void) {}
 extern "C" void sdcard_set_high_speed(int) {}
+extern "C" { volatile uint8_t g_sd_hs_mode = 0; volatile uint32_t g_sd_sck_hz = 0; }
 
 extern "C" void audio_out_start(const int16_t *ring, uint32_t frames, int) {
     s_ring = ring;
