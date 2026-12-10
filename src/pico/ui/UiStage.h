@@ -78,7 +78,9 @@ enum SettingFlags : uint16_t {
     /* Video > Picture > Skip frames when late: main.c reads it every frame */ \
     X(SET_FRAME_SKIP,  AC_PURE, 0,                             get_frameskip, put_frameskip, nullptr) \
     /* Machine > A600 / A1200 > Fast RAM: a Zorro II board; a cold start of either */ \
-    X(SET_FAST_RAM,    AC_LIVE, 0,                             get_fastram,   put_fastram,   hook_fastram)
+    X(SET_FAST_RAM,    AC_LIVE, 0,                             get_fastram,   put_fastram,   hook_fastram) \
+    /* Options > Overclock > SD card high speed: sdcard_set_high_speed, live both ways */ \
+    X(SET_SD_HS,       AC_LIVE, 0,                             get_sdhs,      put_sdhs,      hook_sdhs)
 
 #define NM_X_ENUM(id, cls, flags, g, p, h) id,
 enum SettingId : uint16_t {

@@ -53,6 +53,7 @@ public:
     static uint16_t joykey[12];     // the keyboard's: a fabgl virtual key per JOY_A_* action (0 none)
     static std::string cd;          // the CD32's disc: an .iso or .cue (card path), "" = none
     static uint8_t  a600_chip;      // the A600's chip RAM in MB: 1, or 2 (an A601; 8 MB PSRAM)
+    static bool     sd_high_speed;  // Options > Overclock > SD card high speed: CMD6, SCK up to 50 MHz behind a CRC self-test (PIO SD boards: PICO_DV); default on
     static uint8_t  fast_ram;       // Machine > A600 / A1200 > Fast RAM, MB: 0, 1, 2, 4 (a Zorro II board; PSRAM permitting)
     static uint8_t  chip_bus;       // Machine > A1200 > Chip bus: 0 off, 1 stock A1200, 2 with cache credit, 3 stock + cache while the music lags (amiga_set_chip_bus)
     static uint8_t  diag_cpu;       // Machine > DiagROM: 0 a 68000, 1 a 68EC020 (in the A500 DiagROM runs on)

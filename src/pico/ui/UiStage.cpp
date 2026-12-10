@@ -124,6 +124,8 @@ NM_INT_ACCESS (hpos,      hpos,       uint8_t)
 NM_BOOL_ACCESS(vcentre,   vcentre)
 NM_BOOL_ACCESS(diskled,   disk_led)
 NM_BOOL_ACCESS(frameskip, frame_skip)
+NM_BOOL_ACCESS(sdhs,      sd_high_speed)
+static bool hook_sdhs(int32_t, int32_t) { settings_apply_sd(); return true; }
 NM_INT_ACCESS (pslot,     persist_slot, uint8_t)
 // Video > Output > Mode edits the mode of the display in use.
 static int32_t get_vmode() { return video_is_vga() ? Config::vga_vmode : Config::hdmi_vmode; }

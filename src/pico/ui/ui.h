@@ -29,7 +29,9 @@ int  settings_video_mode(void);        // Video > Output > Mode of the display i
 void ui_video_mode_confirm(void);
 // Push the live sound settings (volume, HDMI audio) to the outputs.
 void settings_apply_sound(void);
-void settings_apply_video(void);     // picture position, centring (Video), render core (Debug)
+void settings_apply_video(void);
+// Options > Overclock > SD card high speed to the mounted card (sdcard_set_high_speed).
+void settings_apply_sd(void);     // picture position, centring (Video), render core (Debug)
 
 // The performance band (UiStats.cpp, Win+F8): toggle it; after every emulated
 // frame, the time amiga_run_frame() took (draws the band when it is on).

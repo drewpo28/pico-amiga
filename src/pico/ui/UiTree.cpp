@@ -1035,11 +1035,22 @@ static const Node kVideo[] = {
     NM_BOOL   (NM_IND "Skip frames when late", SET_FRAME_SKIP, nullptr),
 };
 
+// SD high speed (CMD6) runs on the PIO SD path only (PICO_DV); the hardware-SPI
+// boards have nothing to switch.
+static bool p_sdPio() {
+#ifdef SDCARD_PIO
+    return true;
+#else
+    return false;
+#endif
+}
+
 static const Node kOverclock[] = {
     NM_RADIO("CPU frequency",   SET_CPU_MHZ,    opt_cpu_mhz,    nullptr),
     NM_RADIO("Core voltage",    SET_VREG,       opt_vreg,       nullptr),
     NM_RADIO("Flash frequency", SET_FLASH_FREQ, opt_flash_freq, nullptr),
     NM_RADIO("PSRAM frequency", SET_PSRAM_FREQ, opt_psram_freq, nullptr),
+    NM_BOOL ("SD card high speed", SET_SD_HS,   p_sdPio),
 };
 
 static const Node kOptions[] = {

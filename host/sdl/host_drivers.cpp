@@ -152,6 +152,7 @@ volatile int16_t audio_volume_q8 = 256;
 extern "C" void audio_set_volume(int q8) { audio_volume_q8 = (int16_t)(q8 < 0 ? 0 : q8 > 256 ? 256 : q8); }
 extern "C" void hdmi_audio_set_enabled(bool) {}
 extern "C" void sdcard_reclock(void) {}
+extern "C" void sdcard_set_high_speed(int) {}
 
 extern "C" void audio_out_start(const int16_t *ring, uint32_t frames, int) {
     s_ring = ring;

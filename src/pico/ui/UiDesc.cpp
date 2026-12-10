@@ -339,6 +339,16 @@ static int describeOther(uint16_t setting, int32_t v, DescLine* out, int max) {
         else                { n = rule(out, n, max, "What 540 MHz needs;"); n = rule(out, n, max, "hotter"); }
         n = sub(out, n, max, "Applies", "after a reboot", DESC_PLAIN);
         break;
+    case SET_SD_HS:
+        if (v) {
+            n = rule(out, n, max, "Up to 50 MHz on the card,");
+            n = rule(out, n, max, "kept only if a CRC test");
+            n = rule(out, n, max, "of 128 blocks passes");
+        } else {
+            n = rule(out, n, max, "25 MHz; try it if a card");
+            n = rule(out, n, max, "gives read errors");
+        }
+        break;
     case SET_FLASH_FREQ:
     case SET_PSRAM_FREQ:
         n = rule(out, n, max, "Lower it if the board");

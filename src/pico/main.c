@@ -137,6 +137,10 @@ int main(void) {
     // The card first, at the boot clock: storage.nvs says which clock to run at.
     const bool card = f_mount(&fs, "", 1) == FR_OK;
     if (card) ui_load_settings();
+    // The mount above already switched the card to high speed (the driver's
+    // default); an Off in the settings takes it back to 25 MHz here, and an On
+    // is re-tested at the new clock by sdcard_reclock below.
+    if (card) settings_apply_sd();
     BOOT_STEP("card %s; overclock to %d MHz, flash <= %d MHz, %d mV", card ? "ok" : "none",
               settings_cpu_mhz(), settings_flash_mhz(), settings_vreg_mv());
     const int mhz = clock_overclock(settings_cpu_mhz(), settings_flash_mhz(), settings_vreg_mv());

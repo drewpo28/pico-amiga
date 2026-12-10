@@ -93,6 +93,11 @@ extern "C" void settings_apply_chip_bus(void) {
     amiga_set_chip_bus_auto(Config::chip_bus == 3);   // Stock, the cache's speed while the music lags
 }
 
+// Options > Overclock > SD card high speed: live both ways on the mounted card
+// (drivers/sdcard; the PC build's is a stub).
+extern "C" void sdcard_set_high_speed(int enable);
+extern "C" void settings_apply_sd(void) { sdcard_set_high_speed(Config::sd_high_speed); }
+
 extern "C" void settings_apply_sound(void) {
     audio_set_volume(Config::volume * 16);
     // HDMI carries the sound only when picked: DVI monitors do not work with
