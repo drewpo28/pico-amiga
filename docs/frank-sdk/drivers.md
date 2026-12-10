@@ -14,7 +14,7 @@ Status: **survey with the owner's decisions (2026-12-10).** Read from frank-sdk 
 |---|---|---|
 | Network | **Goes into the SDK.** frank-sdk has no CYW43 / lwIP at all today (the only mention is `boards/sb.yaml`); pico-speccy's Wi-Fi and both projects' `_W` / `_WS` board variants need it there, not in the firmware. | owner, 2026-12-10 |
 | PIO SPI PSRAM | **Skipped.** pico-speccy's `psram_spi` (M1 without butter PSRAM) stays in pico-speccy; the SDK knows QMI CS1 only. pico-amiga's M1 is on CS1 (GPIO 19). | owner, 2026-12-10 |
-| RTC | Proposed: **in, as the time source behind both guest clocks** (below). | to confirm |
+| RTC | **Not an SDK item for these projects.** The Amiga's MSM6242 and the Spectrum's Mr Gluk MC146818 are emulated devices, not a real chip on the board; their time source stays the firmware's (pico-speccy: SNTP). The SDK's `frank/rtc.h` is left alone. | owner, 2026-12-10 |
 | Linker, overlays, code placement | **The SDK must take pico-speccy's overlay logic and both projects' flash / SRAM / PSRAM code placement as they are** (the section below): a requirement, not a nice-to-have. | owner, 2026-12-10 |
 
 ## Taken as they are: the same lineage
@@ -202,11 +202,7 @@ Both emulators have a guest battery clock that wants a real time:
   is whatever the guest keeps.
 
 The SDK's `frank/rtc.h` is a DS3231 / RV-3032 driver over caller-supplied register
-read / write (the board's hardware I2C or a bit-banged bus), with the chip's own
-"time lost" flag. None of the projects' boards carries one stock, but every one has an
-I2C the chip could sit on (ZERO2's HAT bus 2 / 3, MURM2's codec bus 32 / 33 on
-pico-speccy). Proposal: one time source in the SDK behind both guest clocks, in this
-order: the RTC chip when `frank_rtc_attach()` finds one, else SNTP once the network
-is in, else the guest's own; the firmware sets `cfg.rtc_time` / the Gluk registers
-from it. Small, and it gives pico-amiga a battery clock on the board for the first
-time. To confirm.
+read / write, for boards that carry the chip. None of the projects' boards does, and
+the owner's decision (2026-12-10) is that this is not the SDK's business here: both
+clocks are emulated devices, and where their time comes from (SNTP once the network is
+in the SDK, else the guest's own default) is the firmware's. Nothing to add or change.
