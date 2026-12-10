@@ -1,6 +1,12 @@
 # frank-sdk video, extended: the plan
 
-Status: **proposal, nothing written yet (2026-12-10, revised three times the same day).**
+Status: **in work (2026-12-11): frank-sdk branch `video-v2` has the SDK side of phase 1
+(the catalogue, `psx_video` on any row, the line builder; this document's copy there is
+`docs/migrations/video-v2.md`, with the status), and pico-amiga's PICO_PC build runs it
+(`src/pico/video_frank.c` in place of `video_hstx.c` and `hdmi_audio.c`, `external/frank-sdk`
+a submodule; only the video library, not `frank_firmware()`: the owner's decision, the
+platform move is a later step). Not yet on the bench.** The text below is the proposal as
+written.
 Written from a reading of frank-sdk at 934e6f8 (2026-12-10, version.txt 0.1.0, no tags
 yet), frank-apple release_2_00, pico-amiga 16629c5 and pico-speccy 712a87f5. The first
 revision checked it against both projects' mode tables (`video_modes.c`,

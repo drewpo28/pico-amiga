@@ -50,6 +50,10 @@ void video_set_hpos(int hpos) {
     video_window_t w;
     video_mode_window(&video_cur_timing, hpos, &w);
     video_cur_window.col = w.col;       // the only field a position moves
+#ifdef VIDEO_FRANK
+    extern void hdmi_window_changed(void);   // video_frank.c: the SDK's window follows
+    if (!vga) hdmi_window_changed();
+#endif
 }
 
 void video_start(const amiga_row_t *framebuffer) {

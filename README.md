@@ -43,7 +43,7 @@ The 68000 and the 68EC020 are [Musashi](https://github.com/kstenerud/Musashi);
 |---|---|---|
 | Murmulator 1.x | `MURM` | PIO |
 | Murmulator 2.0 | `MURM2` (default) | HSTX |
-| Olimex RP2040-PICO-PC + Pico 2 | `PICO_PC` | HSTX (red and green lanes swapped) |
+| Olimex RP2040-PICO-PC + Pico 2 | `PICO_PC` | HSTX through frank-sdk's driver (`external/frank-sdk`, a submodule: `git submodule update --init`; red and green lanes swapped) |
 | Pimoroni Pico DV Demo Base + Pico Plus 2 | `PICO_DV` | PIO (SD on PIO SPI) |
 | Waveshare RP2350-PiZero | `ZERO2` | PIO |
 
@@ -185,7 +185,8 @@ src/amiga/     the emulator: platform-independent C11, shared by the firmware an
 src/pico/      RP2350 firmware: video (HSTX, PIO HDMI, VGA), HDMI audio, PSRAM,
                clocks, input, disks and DMS, ui/ (the menu, pico-speccy's)
 host/          the PC builds (SDL2 firmware, test bench) and the tests
-external/      Musashi (+ generated tables), FatFs, TinyUSB
+external/      Musashi (+ generated tables), FatFs, TinyUSB, frank-sdk (a submodule:
+               its video driver on the HSTX boards, docs/frank-sdk/)
 tools/         code generators, board debugging from VS Code
 docs/PLAN.md   what is missing and in which order
 ```

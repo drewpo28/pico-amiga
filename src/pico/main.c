@@ -165,8 +165,10 @@ int main(void) {
     uint32_t psram = psram_init(chip_is_rp2350a() ? BUTTER_PSRAM_GPIO : 47,
                                 settings_psram_mhz());
     BOOT_STEP("psram %u KB", (unsigned)(psram / KB));
+#ifndef VIDEO_FRANK                  // (frank-sdk's scanout claims its own: video_frank.c)
     dma_channel_claim(0);            // video_hstx.c / video_pio.c scanout ping-pong
     dma_channel_claim(1);
+#endif
     video_select();                  // VGA or HDMI on the display pins
     video_set_mode(settings_video_mode(), mhz);
     BOOT_STEP("video %s, mode %d", video_is_vga() ? "VGA" : "HDMI", video_mode());
