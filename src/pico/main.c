@@ -209,12 +209,40 @@ int main(void) {
     }
     // PSRAM first: its bring-up runs QMI direct mode, during which nothing on
     // either core may fetch from flash (core 1 is not started yet, USB is off).
-    // The CS1 pin is the SDK board header's for this chip package (RP2350A
-    // carriers wire it to GPIO8 / 19, RP2350B modules to 47).
-    BOOT_STEP("psram on CS1 GPIO %u (chip %c)", frank_psram_cs(), board_chip_package());
+    // The CS1 pin is the SDK board header's for this chip package first (RP2350A
+    // carriers wire it to GPIO 19, RP2350B modules to 47), then the carrier's
+    // other XIP_CS1 pins that nothing drives at power-up, in pico-speccy's order
+    // (its BUTTER_PSRAM_PINS): an RP2350B module with its chip on 19 in a MURM
+    // socket (the red screen of 2026-12-11), the MURM2 / PICO_PC module pads on 8,
+    // and 0 everywhere but MURM (its PS/2 clock). A chip on 0 takes the UART log's
+    // pin on MURM2 / PICO_PC (the log goes dark from there) and PICO_PC's PS/2
+    // clock (that keyboard is off then: USB).
     const int psram_mhz = settings_psram_mhz() < PSRAM_QMI_SCK_HW_MAX_MHZ ? settings_psram_mhz()
                                                                           : PSRAM_QMI_SCK_HW_MAX_MHZ;
-    const uint32_t psram = frank_psram_init_cs(frank_psram_cs(), (unsigned)psram_mhz);
+    unsigned psram_cs = frank_psram_cs();
+    BOOT_STEP("psram on CS1 GPIO %u (chip %c)", psram_cs, board_chip_package());
+    uint32_t psram = frank_psram_init_cs(psram_cs, (unsigned)psram_mhz);
+#if defined(MURM)
+#define PSRAM_CS_MORE 19
+#elif defined(MURM2) || defined(PICO_PC)
+#define PSRAM_CS_MORE 8, 0
+#else
+#define PSRAM_CS_MORE 0
+#endif
+    static const uint8_t psram_more[] = { PSRAM_CS_MORE };
+    for (unsigned i = 0; !psram && i < sizeof psram_more; i++) {
+        const unsigned cs = psram_more[i];
+        if (cs == psram_cs) continue;
+        BOOT_STEP("psram: none on GPIO %u, trying CS1 GPIO %u", psram_cs, cs);
+#ifdef DBG_UART_TX_PIN
+        if (cs == DBG_UART_TX_PIN) dbg_uart_flush();   // the log's own pin: its bytes out first
+#endif
+        psram_cs = cs;
+        psram = frank_psram_init_cs(cs, (unsigned)psram_mhz);
+#ifdef DBG_UART_TX_PIN
+        if (!psram && cs == DBG_UART_TX_PIN) gpio_set_function(cs, GPIO_FUNC_UART);   // the log back
+#endif
+    }
     BOOT_STEP("psram %u KB", (unsigned)(psram / KB));
     // The platform is up: the SDK's boot log (the reset's cause, the clocks, the
     // PSRAM, the heap) into ours, its stall watcher on.  The PSRAM stays the
