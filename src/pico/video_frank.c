@@ -1,6 +1,9 @@
-// HDMI through frank-sdk's video driver (external/frank-sdk: drivers/video, the HSTX
-// scanout psx_video with its line builder; docs/migrations/video-v2.md there), on
-// the HSTX boards in place of video_hstx.c (VIDEO_FRANK=1 in CMakeLists.txt).
+// HDMI through frank-sdk's video driver (external/frank-sdk: drivers/video with its
+// line builder; docs/migrations/video-v2.md there) in place of video_hstx.c and
+// video_pio.c (VIDEO_FRANK=1 in CMakeLists.txt): the HSTX scanout psx_video on the
+// HSTX boards, the LUT back-end (video_pio.c's scheme, FRANK_HDMI_BACKEND=lut) on
+// the PIO boards, where core 1's loop (main.c) pumps its line builder between the
+// renderer's steps and its entry window is the .hdmi_lut section (src/pico/ld).
 //
 // The framebuffer rows (amiga.h) go out as frank_line_t lines from the scanout's
 // line IRQ (amiga_lines): a DIRECT row is 360 RGB444 pixels doubled, an IDX8 row
@@ -18,6 +21,8 @@
 #include "hardware/sync.h"
 #include "amiga.h"
 #include "hdmi_audio.h"
+#include "ui/ui.h"
+#include "board.h"
 #include "frank/video.h"
 
 static const amiga_row_t *fb;
@@ -132,9 +137,13 @@ void __not_in_flash_func(hdmi_audio_push)(int16_t l, int16_t r) {
 // ---- the back-end (video.h) -----------------------------------------------------
 void hdmi_start(const amiga_row_t *framebuffer) {
     fb = framebuffer;
-    frank_video_init();                        // claims DMA 0 and 1 (main.c leaves them)
+    frank_video_init();                        // claims its DMA channels (main.c leaves 0 and 1)
     frank_video_set_dvi(false);
     frank_hdmi_audio_rate(FS);
+#ifdef VIDEO_PIO
+    // Video > Output > Capture card mode (the LUT's colour snap): read once, at boot.
+    frank_video_set_colour_snap(settings_hdmi_capture());
+#endif
     frank_video_set_line_callback(amiga_lines);
     // The mode: the catalogue's row at the running clk_sys (the same numbers as
     // video_modes.c's, bar a line in 720x480), else 640x480@60 as video.c does.
@@ -161,5 +170,12 @@ uint32_t hdmi_frames(void) { return frank_video_frame_count(); }
 uint32_t __not_in_flash_func(hdmi_lines)(void) { return frank_video_lines(); }
 uint32_t hdmi_frame_lines(void) { return frank_video_frame_lines(); }
 uint32_t hdmi_late_lines(void) { return frank_video_late_lines(); }
-uint32_t hdmi_stalled_lines(void) { return 0; }
-void hdmi_core1_cycles(uint32_t *irq, uint32_t *enc) { *irq = *enc = 0; }
+uint32_t hdmi_stalled_lines(void) { return frank_video_stalled_lines(); }
+// The LUT's line builds on core 1 (the SDK counts them in microseconds); the
+// line IRQ's share is not counted, and HSTX builds in its IRQ: 0 there.
+void hdmi_core1_cycles(uint32_t *irq, uint32_t *enc) {
+    *irq = 0;
+    *enc = frank_video_build_us() * board_cycles_per_us();
+}
+// PIO HDMI: the LUT's entry window for VGA, which runs instead of it (video_vga.c).
+void *hdmi_spare(uint32_t size) { return frank_video_spare(size); }

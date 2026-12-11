@@ -54,21 +54,30 @@
   SCK is 540 / 4 = 135 MHz, the proven ceiling (main.c's cap on the setting, the
   bring-up frank-sdk's `frank_psram_init_cs`); the flash limit's divider follows
   as always (66 -> 60 MHz, `frank_clocks_apply`).
-- PIO TMDS (video_pio.c) goes out by lookup, pico-speccy's scheme with a
-  palette per line (tmds_lut.h): a line is 416 entry numbers (one per two
-  pixels), a DMA chain + a converter SM turn them into the entries' pin words.
-  Core 1 builds lines two ahead, encoding only each new colour / hires pair of
-  a line into its page (5 pages for 4 line buffers: a row's second line reuses
-  the first's numbers). The entry window must be 64 KB-aligned: it is the
+- PIO TMDS goes out by lookup, pico-speccy's scheme with a palette per line:
+  a line is 416 entry numbers (one per two pixels), a DMA chain + a converter SM
+  turn them into the entries' pin words. Core 1 builds lines two ahead, encoding
+  only each new colour / hires pair of a line into its page (4 pages for 4 line
+  buffers: a row's second line reuses the first's numbers). Since frank-sdk's
+  video v2 phase 3 (2026-12-11) the scanout is the SDK's LUT back-end
+  (`external/frank-sdk/drivers/video/pio/hdmi_lut.c` + `tmds_lut.h`, our
+  video_pio.c and tmds_*.h moved there; `FRANK_HDMI_BACKEND=lut` with the knobs
+  in CMakeLists.txt: 4 pages of the 720-pixel picture, kernels for PAL8 / PAL4 at
+  x1 and RGB444 at x2 only, the audio ring at 512 frames, which keeps PICO_DV's
+  heap where video_pio.c had it, ~11 KB), pumped from core 1's loop in main.c
+  (`frank_video_pump()` before each render step); video_pio.c + hdmi_audio.c stay
+  for an A/B (-DVIDEO_FRANK=OFF), and -DVIDEO_LUT=ON runs the LUT on MURM2's HSTX
+  pins for the bench. The entry window must be 64 KB-aligned: it is the
   `.hdmi_lut` section at ORIGIN(RAM), src/pico/ld/frank_ram_first.ld (frank-sdk's
-  linker script takes it in there). Entries come from tables of balanced character
+  linker script takes it in there; the SDK's `.bss.frank_video_lut` and the old
+  `.bss.hdmi_lut_window` both). Entries come from tables of balanced character
   pairs (tmds_pio.h, tmds_pair.h); hires pairs of different colours use
   per-lane [16][16] tables whose second character may be off by up to 4 levels
   to keep each pair DC-balanced. The word format was checked bit-for-bit
   against pico-speccy's hdmi_pack3_pio / hdmi_pins_pio for the PICO_DV pin map;
-  build-host/tmds_test decodes all 4096 colours like a receiver and checks the
-  lookup lines against the CPU encoder word for word. Re-run it after touching
-  tmds_pio.h, tmds_pair.h or tmds_lut.h.
+  the SDK's `tests/tmds_lut_test` (build-host/tmds_test before) decodes all 4096
+  colours like a receiver and checks the lookup lines against the CPU encoder
+  word for word, at our knob setting too (`tmds_lut_test_amiga`).
 - **Video > Output > Mode** (video_modes.c, pico-speccy's VM_* numbers and timings in
   storage.nvs hdmi_vmode / vga_vmode): 640x480 at 60 Hz (default: not every display
   takes 50 Hz; a 320 x 240 window on the standard screen; Picture position moves

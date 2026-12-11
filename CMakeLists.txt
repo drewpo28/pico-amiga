@@ -30,10 +30,38 @@ project(pico_amiga C CXX ASM)
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_CXX_STANDARD 17)
 pico_sdk_init()
-# frank-sdk (external/frank-sdk, docs/frank-sdk/): the platform and, on the HSTX
-# boards, the video driver.  frank_firmware() below links the platform, sets its
-# linker script and names the image; its libraries are INTERFACE ones, built into
-# this target with its definitions (FRANK_CORE1_STACK below).
+# frank-sdk (external/frank-sdk, docs/frank-sdk/): the platform and the video
+# driver.  frank_firmware() below links the platform, sets its linker script and
+# names the image; its libraries are INTERFACE ones, built into this target with
+# its definitions (FRANK_CORE1_STACK below).
+#
+# HDMI through frank-sdk's video driver (docs/frank-sdk/video-v2.md): its line
+# builder and HDMI audio ring in place of video_hstx.c / video_pio.c and
+# hdmi_audio.c (src/pico/video_frank.c).  On the HSTX boards it is the SDK's HSTX
+# scanout (MURM2 is the bench: m2p2); on the PIO boards (MURM, PICO_DV, ZERO2) the
+# SDK's LUT back-end (FRANK_HDMI_BACKEND=lut: video_pio.c's scheme, pumped from
+# core 1's loop in main.c), its entry window first in RAM (src/pico/ld).  The HDMI
+# pins (PICO_PC's red / green pair swap included) are the SDK board header's.
+# -DVIDEO_FRANK=OFF builds video_hstx.c / video_pio.c for an A/B.
+option(VIDEO_FRANK "HDMI through frank-sdk's video driver (HSTX, or the LUT on PIO pins)" ON)
+# -DVIDEO_LUT=ON: the LUT back-end on an HSTX board (the same pins through the
+# PIO): a bench A/B of the PIO boards' scanout on MURM2, nothing a release takes.
+option(VIDEO_LUT "frank-sdk's LUT HDMI on an HSTX board (a bench A/B)" OFF)
+if(VIDEO_FRANK AND VIDEO_LUT AND VIDEO STREQUAL "HSTX")
+    set(VIDEO PIO)
+    message(STATUS "pico-amiga: VIDEO_LUT: the LUT back-end on the HSTX pins")
+endif()
+if(VIDEO_FRANK AND VIDEO STREQUAL "PIO")
+    set(FRANK_HDMI_BACKEND lut CACHE STRING "frank-sdk HDMI back-end (pico-amiga: the LUT on PIO pins)" FORCE)
+    # The LUT at video_pio.c's size (PICO_DV's heap is the floor, check-release.sh):
+    # 4 pages of the 720-pixel picture (two lines of lead, as video_pio.c had), the
+    # kernels for our lines only (PAL8 / PAL4 at x1, RGB444 at x2), and the audio
+    # ring at hdmi_audio.c's 512 frames (below, FRANK_HDMI_AUDIO_RING).
+    set(FRANK_HDMI_LUT_PAGES 4 CACHE STRING "" FORCE)
+    set(FRANK_HDMI_LUT_PIC_W 720 CACHE STRING "" FORCE)
+    set(FRANK_HDMI_LUT_SCALES "1;2" CACHE STRING "" FORCE)
+    set(FRANK_HDMI_LUT_FORMATS "pal8;pal4;rgb444" CACHE STRING "" FORCE)
+endif()
 add_subdirectory(${FRANK_SDK_SUBMODULE} frank-sdk)
 
 set(PORT_VERSION "0.1.1")
@@ -104,27 +132,20 @@ include(cmake/roms.cmake)
 amiga_builtin_roms(pico-amiga)
 pico_generate_pio_header(pico-amiga ${CMAKE_CURRENT_LIST_DIR}/src/pico/drivers/ps2kbd/ps2kbd_mrmltr.pio)
 pico_generate_pio_header(pico-amiga ${CMAKE_CURRENT_LIST_DIR}/src/pico/drivers/audio/audio_i2s.pio)
-# HDMI on the HSTX boards through frank-sdk's video driver (docs/frank-sdk/video-v2.md):
-# its scanout and line builder in place of video_hstx.c, its HDMI audio ring in
-# place of hdmi_audio.c (src/pico/video_frank.c).  The HDMI pins (PICO_PC's red /
-# green pair swap included) are the SDK board header's.  On by default for the
-# HSTX boards (MURM2 is the bench: m2p2); -DVIDEO_FRANK=OFF builds video_hstx.c
-# for an A/B.
-if(VIDEO STREQUAL "HSTX")
-    set(_video_frank_default ON)
-else()
-    set(_video_frank_default OFF)
-endif()
-option(VIDEO_FRANK "HDMI through frank-sdk's video driver (HSTX boards)" ${_video_frank_default})
 if(VIDEO STREQUAL "PIO")
-    target_sources(pico-amiga PRIVATE src/pico/video_pio.c src/pico/hdmi_audio.c)
-    target_compile_definitions(pico-amiga PRIVATE VIDEO_PIO=1)   # the menu's PIO-only rows
-    pico_generate_pio_header(pico-amiga ${CMAKE_CURRENT_LIST_DIR}/src/pico/tmds.pio)
-    target_link_libraries(pico-amiga hardware_pio)
-elseif(VIDEO_FRANK)
+    target_compile_definitions(pico-amiga PRIVATE VIDEO_PIO=1)   # the menu's PIO-only rows, VGA's spare
+endif()
+if(VIDEO_FRANK)
     target_sources(pico-amiga PRIVATE src/pico/video_frank.c)
     target_link_libraries(pico-amiga frank_video)
     target_compile_definitions(pico-amiga PRIVATE VIDEO_FRANK=1)
+    if(VIDEO STREQUAL "PIO")
+        target_compile_definitions(pico-amiga PRIVATE FRANK_HDMI_AUDIO_RING=512)   # 10.7 ms at 48 kHz (hdmi_audio.c's)
+    endif()
+elseif(VIDEO STREQUAL "PIO")
+    target_sources(pico-amiga PRIVATE src/pico/video_pio.c src/pico/hdmi_audio.c)
+    pico_generate_pio_header(pico-amiga ${CMAKE_CURRENT_LIST_DIR}/src/pico/tmds.pio)
+    target_link_libraries(pico-amiga hardware_pio)
 else()
     target_sources(pico-amiga PRIVATE src/pico/video_hstx.c src/pico/hdmi_audio.c)
 endif()

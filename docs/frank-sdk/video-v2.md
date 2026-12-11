@@ -1,15 +1,93 @@
 # frank-sdk video, extended: the plan
 
-Status: **in work (2026-12-11): frank-sdk branch `video-v2` has the SDK side of phase 1
-(the catalogue, `psx_video` on any row, the line builder; this document's copy there is
-`docs/migrations/video-v2.md`, with the status), and pico-amiga's PICO_PC build runs it
-(`src/pico/video_frank.c` in place of `video_hstx.c` and `hdmi_audio.c`, `external/frank-sdk`
-a submodule). Bench-verified on m2p2 the same day: picture and HDMI
-sound in every mode of the menu, scanlines, picture position. The platform move
-followed the same day: pico-amiga is on `frank_firmware()` (the SDK's clocks, PSRAM,
-heap, linker script with the two fragments through `frank_linker_fragments()`, boot
-guard; `docs/notes/board.md`), bench-verified on m2p2 the same day.** The text below is the
-proposal as written.
+Status: **in work on branch `video-v2` (2026-12-10).** Done: the four pre-branch items
+(the `#ifndef` guards, DV as a target with its PSRAM on GPIO47 and no VGA, I2S on
+`dma_claim_unused_channel`, the four linker INCLUDE points; the W / WS modifier is not),
+and the SDK side of phase 1: `frank_video_modes.c` (the whole catalogue, tested on the host
+in `tests/`), `psx_video` on any catalogue row, the line builder in `frank_video.c` (window,
+PAL8 / PAL4 / RGB444 / RGB555, dimming, 32 / 44.1 / 48 kHz), `~C mode N~` in
+`examples/video`; pico-amiga's `video_hstx.c` and `hdmi_audio.c` replaced by an adapter
+on `frank_video` (its `src/pico/video_frank.c`, the SDK a submodule), **bench-verified
+on m2p2 (MURM2 + Pico 2) 2026-12-11: picture and HDMI sound in 720x576@50**, which also
+settles the RAW_REPEAT question (psx_video's lists run there); the rest of the menu's
+modes, scanlines and the picture position checked there too the same day. The platform move
+followed (2026-12-11): pico-amiga is on `frank_firmware()` as a run-time board (the card's
+clock and PSRAM speed through `frank_clocks_apply` / `frank_psram_init_cs`, no PSRAM
+heap, `FRANK_CONSOLE none`), with its two linker fragments through
+`frank_linker_fragments()`, an 8 KB main stack and core 1's 4 KB in SCRATCH_Y
+(`FRANK_CORE1_STACK_SECTION`), `frank_watchdog_stop()` after `frank_boot_ok()`; it
+builds for MURM2, PICO_PC and PICO_DV, bench-verified on m2p2 the same day. Phase 2's first
+series (2026-12-11): `examples/video` is the test card (`~C mode~` lists the catalogue
+at the running clock, `fmt pal8 / pal4 / rgb444 / rgb555`, `dim`, `fit`, `aspect`, `hz`
+measured from `frank_video_lines()`, `cycle`), and `cmake -DFRANK_CPU_MHZ=378 / 540
+-DFRANK_VREG=...` now reaches the compiler, so one source builds the 378 / 504 / 540
+images. **Bench-verified on m2p2 the same day, the card driven over its console at 378,
+504 and 540 MHz (540 on a second Pico 2, RP2350B, VREG 1.80: the first did not hold that
+clock):** every catalogue row of each clock locks the owner's monitor with the picture
+right in PAL8, PAL4, RGB444 and RGB555 and the scanlines at 3/4 and 1/2, `late` 0, no
+FIFO underrun, no resync anywhere; the refresh by lines is the row's (60.000 / 48.835 /
+59.977 / 50.063 / 50.000 / 60.000 / 72.765 at 25.2 and 50.4 MHz; 60.080 / 48.825 /
+59.980 / 50.000 / 49.986 / 60.000 at 27 and 36); the Pentagon fit (`fit 20480000` on
+640x480@50) measures 48.835 Hz at 25.2 MHz (645 lines) and 48.825 at 27 (646). **The
+clk_hstx / 3 verdict: clean** (open decision 2, closed). The second series (2026-12-11,
+awaiting the bench): the 75 / 90 Hz set (`FRANK_MODE_640x480_90 / _75`, `720x480_90`,
+`720x576_75`: 37.8 MHz at 378, the 75 Hz rows refitted at 1.5x by `fit_frame`) and the big
+modes (`FRANK_MODE_1024x768`, `1280x720_50 / _60`, `1440x576_50`, `1440x480_60`) in the
+catalogue and the host test (106 rows at the four clocks); the line builder takes
+`xscale` 3, 4 and `FRANK_XSCALE_3_2` (x1.5) beside 1 and 2, walking the source without a
+division; `FRANK_VIDEO_MAX_W` (default 800, the test card 1980) sizes the HSTX line
+buffers; `frank_timing_check` holds HSTX rows to an hsync of 44 and a back porch of 10
+(the island, the video preamble) and a 12-bit run; 16:9 turns 576p's VIC 17 into 18.
+`examples/video` grew `~C scale 1|1.5|2|3|4~` and each mode's own scale. **Run on m2p2
+the same day at 378 / 504 / 540 by the counters, the 16:9 rows and the test card's
+status strip by the owner's eye** (the strip at the bottom of the picture names the mode
+and the settings, so the monitor says what it shows): every big row and 75 / 90 Hz row locks, `late` 0, no resync, in PAL8 / PAL4 /
+RGB444 / RGB555 with the scanlines, at x1 / x1.5 / x2 / x3 / x4; the refresh by lines is
+the row's (1024x768 48.852 at 25.2-class clocks, 59.037 at 540; 1280x720 48.826 / 48.828;
+1440x576 48.792 / 48.828; 1440x480 59.925 / 59.940; 640x480@90 90.000, @75 73.256 refitted
+to 75.095 for the 48K frame; 1280x720@60 60.000). The line build (`~C video~` prints the
+longest) is 6-13 us at 540 and 504, up to 19 us at 378 where the line is 22 us
+(1280x720@60): the first build, a pixel a store, took 17 us for 1024 pixels and stopped
+the output, so the builder writes words (two pixels), fetches once per source pixel and
+dims as it fetches; the next lever, if a firmware needs it, is the HSTX expander's
+n_shifts (x3 / x4 by the HSTX itself with 16-bit DMA, when a whole line is one scale and
+h_active divides). `frank_video_set_window` no longer waits for ever on an output that has
+stopped (100 ms). The AVI InfoFrame's 16:9 flag is settled: at 540 the monitor stretched
+VIC 18 (720x576 at x1.5 with `frank_video_set_aspect_16_9`), VIC 30 (1440x576) and VIC 15
+(1440x480) to 16:9, the strip legible at x1.5 and x3; on a 4:3 timing the flag shows
+nothing, as before. The 75 / 90 Hz rows and 1280x720@60 at 378: picture and strip seen
+by the owner after the branch's rebase onto f7ca6f5 (the HDMI drivers' DVI switch; the
+test card feeds the audio ring itself, so it stays HDMI with its InfoFrame). **Phase 3
+(2026-12-11): the PIO LUT back-end** (`FRANK_HDMI_BACKEND=lut`, opt-in; `pio` stays the
+PIO boards' default): `drivers/video/pio/hdmi_lut.c` (the DMA chain, the converter and
+serializer state machines, the line IRQ, four line buffers, `hdmi_lut_pump`) and the pure-C
+line builder `tmds_lut.h` (pico-amiga's, taking `frank_line_t` in every format at every
+scale, a kernel per format and scale in SRAM), the HDMI packets shared with HSTX
+(`hstx_packet.c`), the entry window at ORIGIN(RAM) through `ld/frank_ram_first.ld`,
+`frank_video_pump()` (the example's `frank_video_run` calls it), `frank_video_set_colour_snap`,
+`frank_video_spare`, `frank_video_stalled_lines` and `frank_video_build_us` for a firmware's
+PERF line, the knobs (`FRANK_HDMI_LUT_PAGES` 1 / 3..5, `_DIRECT`, `_PAIRS`, `_PIC_W`,
+`_SCALES`, `_FORMATS`; the sizes in `building.md`: the full setting overflowed PICO_DV's
+RAM by 8 KB against `video_pio.c`'s 11 KB heap, pico-amiga's setting fits), `tests/tmds_lut_test.c` on the host at the three settings and both lane
+orders (every format, scale, dimming and window against a plain encoder; the fixed entries
+at four polarities; every catalogue row laid out at the four clocks). The catalogue's LUT
+rule: hsync 44 and a back porch of 10 as HSTX, every horizontal field even (a slot is two
+pixels). **Run on m2p2 at 378 (an HSTX board on the LUT: the same pins) the same day:**
+every LUT row of the clock (640x480@60 / 75 / 90, 720x480@60 / 90, 720x576@50 / 75,
+800x600@50 / 60, 1024x768, 1280x720@60) in PAL8 / PAL4 / RGB444 / RGB555 at x1 / x1.5 /
+x3 / x4 with the scanlines and the 16:9 flag, `late` 0, `stalls` 0 (the start fills the
+serializer's FIFO before it runs), the refresh by lines the row's; a line build is 10-11 us
+on average and 45 us at most (a 64-colour ramp line with the island: every colour of a line
+is encoded for that line, pico-amiga's scheme, so a line's cost is its colours), against a
+line of 31.7 us at 25.2 MHz, with three lines of slack. The 90 Hz rows with the scanlines
+on cannot sustain 64-colour lines (a build per output line); a persistent page for a
+firmware with one palette is the lever, not taken. Not yet: DV, M1 and Z0 on the bench
+(the Z0 go / no-go), 504 / 540 on the LUT, the 1-page setting measured against `hdmi_pio`
+on a board (phase 8); the 630 MHz twins
+(no such clock in the SDK's rules, deferred); the existing examples' captured frames on
+every HSTX board. The text below is the proposal as
+written; where the code deviates it says so in `frank/video.h` (the window in output
+pixels with the line's own `xscale`, no `xscale2`).
 Written from a reading of frank-sdk at 934e6f8 (2026-12-10, version.txt 0.1.0, no tags
 yet), frank-apple release_2_00, pico-amiga 16629c5 and pico-speccy 712a87f5. The first
 revision checked it against both projects' mode tables (`video_modes.c`,
@@ -265,8 +343,9 @@ A mode has variants for the clock.
   540 / 2, a 1728-px line) while its standard modes at 378 still run clk_hstx 126 =
   378 / 3. pico-amiga runs 800x600 at 540 at 36 MHz (540 / 15, clk_hstx 180 = 540 / 3)
   on HSTX as well as PIO, taken over with the 540 MHz scheme (d3985f6) without a
-  board report at that clock. The table carries both rows marked, and the bench
-  decides whether / 15 stays in the rule: see open decision 2.
+  board report at that clock. **Settled on m2p2, 2026-12-11: / 3 is clean** (both
+  36 MHz rows at 540 and every 25.2 MHz row at 378, all four line formats, on the
+  owner's monitor; open decision 2). / 15 stays in the rule.
 - **PIO HDMI:** 10 PIO cycles a pixel, a divider of a whole or half number >= 1 (2.5 at
   630 for the 25.2 MHz modes: no twins there). The ceiling is 54 MHz at 540.
 - **VGA PIO:** any integer divider (a half at 378 for 63 MHz), and a monitor that
@@ -396,7 +475,7 @@ Notes on the rows:
 | 10, 11 | 252, 504 | HSTX | 50.4 MHz | 1600 x 645 | per machine (pico-amiga: 1600 x 630, 50.0 Hz) |
 | 10, 11 | 540 | HSTX | 54 MHz | 1728 x 640 | per machine |
 | 10, 11 | 504 | PIO | 33.6 MHz | 1056 x 652 | per machine (pico-amiga: 1056 x 636, 50.03 Hz) |
-| 10, 11 | 540 | PIO | 36 MHz | 1152 x 640 | per machine (pico-amiga: 1056 x 682 for 11, on HSTX too: the / 3 question above) |
+| 10, 11 | 540 | PIO | 36 MHz | 1152 x 640 | per machine (pico-amiga: 1056 x 682 for 11, on HSTX too: / 3, clean on m2p2) |
 | 11 | any | VGA | 42 MHz | 1108 x 628 | 60.36 Hz (VESA 800x600@60's line count) |
 | 11 | 540 | VGA | 36 MHz | 1024 x 625 | 56 Hz (VESA 800x600@56; pico-amiga) |
 | 13 | 504 (HSTX also 252) | HSTX, PIO | 50.4 MHz | 1344 x 768 (64-px blanking) | per machine |
@@ -410,12 +489,18 @@ Notes on the rows:
 | 17 | 252, 504 | HSTX | 50.4 MHz | 1344 x 625 | 60.0 Hz |
 | 17 | 378 | HSTX, PIO | 37.8 MHz | 1008 x 625 | 60.0 Hz |
 | 17 | 504 | PIO | 33.6 MHz | 896 x 625 | 60.0 Hz |
-| 17 | 540 | HSTX (the / 3 question), PIO | 36 MHz | 960 x 625 | 60.0 Hz |
+| 17 | 540 | HSTX (/ 3, clean on m2p2), PIO | 36 MHz | 960 x 625 | 60.0 Hz |
 | 18 | 252, 504 | HSTX | 50.4 MHz | 1040 x 666 | 72 Hz (frank-sdk's, frank-react) |
 
 No big mode and no 75 / 90 Hz set at 630 (pico-speccy offers none there either).
 
 ### What the big modes need beyond a timing row
+
+(As built, 2026-12-11, HSTX: the rows above are `frank_video_modes.c`'s, one SDK mode id
+per output timing, the scale the window's; `frank_line_t.xscale` 1 / 2 / 3 / 4 /
+`FRANK_XSCALE_3_2`; `FRANK_VIDEO_MAX_W` for the line buffers; the VIC in the row, 17 -> 18
+with `set_aspect_16_9`. 1280x720 at 50.4 MHz has its 64 px of blanking as 4 / 48 / 12,
+pico-speccy's 2 / 48 / 14 moved by 2 px for HSTX's back porch rule.)
 
 1. **Scales x1.5, x3 and x4**, not only x1 and x2, across and down independently. Here a
    source pixel does not fall on whole two-pixel slots:
@@ -461,7 +546,7 @@ What was learnt on the hardware and goes into the code as rules:
 | Backend | Boards | The work | RGB444 / RGB555 | PAL8 / PAL4 | Where it runs |
 |---|---|---|---|---|---|
 | **HSTX** (`hstx/psx_video.c`: frank-react's pico_hdmi, DMA 0 / 1 and `DMA_IRQ_0`, clk_sys a multiple of 126 today) | M2, PC, NA, NB, FZ, FN, OL, AF, TW | the mode table instead of its two modes; the expander set for RGB444 (pico-amiga: NBITS = 3, the 0x0RGB nibbles straight into the lanes, at 240/255 peak), BGR555 (as now) or XRGB8888 (NBITS 7, pico-speccy's expander build, quakegeneric's layout); borders as RAW runs; clk_hstx at 378, 540 and 630 | sent as they are: the DMA reads the firmware's line, 16-bit transfers doubling it (`PSXV_LINE_DOUBLE`); XRGB8888 by 32-bit transfers, twice the DMA (100 -> 200 MB/s at 720 px) | through the line's palette into a 16-bit (or 32-bit) line buffer, about 720 lookups | the line IRQ, as now |
-| **PIO LUT** (new: `pio/hdmi_lut.c`, from pico-amiga `video_pio.c` + `tmds_lut.h`, `tmds_pio.h`, `tmds_pair.h`) | DV, M1, Z0 (any PIO HDMI board) | `FRANK_HDMI_BACKEND=lut` | each **different** colour of the line encoded once into the line's page, numbers written for the pixels | the same through the palette | `frank_video_pump()` on core 1, LEAD = 2 lines |
+| **PIO LUT** (new: `pio/hdmi_lut.c`, from pico-amiga `video_pio.c` + `tmds_lut.h`, `tmds_pio.h`, `tmds_pair.h`) | DV, M1, Z0 (any PIO HDMI board) | `FRANK_HDMI_BACKEND=lut` | each **different** colour of the line encoded once into the line's page, numbers written for the pixels | the same through the palette | `frank_video_pump()` on core 1, LEAD = 3 lines (2 with 3 pages) |
 | **PIO** (`pio/hdmi_pio.c`, frank-quake2's) | M1, Z0, DV: the boards whose yaml says `backend: pio` | none: 256 colours a frame (16 in 640x480), `set_line_callback` returns false for anything but PAL8 on the frame palette; kept for firmwares that want their binary as it is, and it is the only PIO HDMI known to lock on Z0 (`docs/gotchas/z0-hdmi-pio.md`) | ✗ | frame PAL8 | as now |
 | **VGA PIO** (`vga_pio/vga_pio.c`) | M1, M2, PC, DV (the yamls with `video.vga`; FZ and Z0 are HDMI only) | the mode table, the window, every line format, the colour modes (below, PWM included) | through the pair table, dithered | the line's palette through the pair table once a line, then a byte a pixel | the line IRQ, as now |
 | **VGA HSTX PWM** (new: `hstx/vga_hstx.c`, from pico-speccy `vga_hstx.c`, `vga_pwm.h`; `FRANK_VGA_BACKEND=hstx_pwm`) | M2, PC (VGA on GPIO 12-19) | the same templates and IRQ as VGA PIO, a 32-bit word a pixel: four PWM sub-samples | 13 or 29 levels a channel in each pixel, no pattern | the same | the line IRQ |
@@ -925,8 +1010,16 @@ Still open:
      are pico-speccy's HSTX-era numbers), and the cleaner refresh on PIO. For keeping:
      pico-speccy's stated reason and the test that pins the numbers. The SDK's table
      ships the re-timed rows; the legacy rows come in only if the owner wants the flag.
-2. clk_hstx / 3 on HSTX (36 MHz at 540, 25.2 MHz at 378): a bench answer, not a design
-   one; the rows stay marked until it is in.
+2. (Closed 2026-12-11: **clean**.) clk_hstx / 3 on HSTX (36 MHz at 540, 25.2 MHz at
+   378): a bench answer, not a design one. On m2p2 (a Pico 2 with an RP2350B at 540,
+   VREG 1.80; a Pico 2 at 378) the test card's every row at both clocks, 800x600@50 /
+   @60 at 36 MHz and the six standard rows at 25.2, locked the owner's monitor with the
+   picture right in all four line formats and the scanlines, `late` 0, no FIFO underrun,
+   no resync. / 15 stays in the rule and pico-amiga's rows stand. The 2026-09-23
+   artefacts at 378 were therefore not the divider (that firmware's line ISR budget is
+   the candidate left). Not run: the 54 MHz / 2 row beside it (no such row in the
+   catalogue until the big modes) and a capture card's error count (the owner's
+   monitor only); the mechanism below stays as the explanation of what was feared.
    - **The mechanism.** The pixel clock on HSTX is clk_hstx / 5 and clk_hstx is
      clk_sys / 1..4, an integer field. With an odd divider clk_hstx is high for one
      more clk_sys cycle than it is low (/ 3: 2 + 1), there is no DC50 bit on that

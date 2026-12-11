@@ -47,6 +47,9 @@
 #include "hardware/dma.h"
 #include "hardware/vreg.h"
 #include "frank/platform.h"
+#ifdef VIDEO_FRANK
+#include "frank/video.h"
+#endif
 #include "ff.h"
 #include "amiga.h"
 #include "audio_out.h"
@@ -112,13 +115,18 @@ static int clock_overclock(int mhz, int flash_mhz, int vreg_mv) {
 // read delay for it (its boards' tuned rxdelay) is not applied to a run-time board.
 #define PSRAM_QMI_SCK_HW_MAX_MHZ 135
 
-// Core 1: the scanout, and Denise's rendering (amiga_render_async).  The PIO
-// HDMI back-end never returns from video_start(): its encode loop pumps the
-// renderer between lines itself.
+// Core 1: the scanout, and Denise's rendering (amiga_render_async).  frank-sdk's
+// LUT HDMI (the PIO boards) builds its lines here, between the renderer's steps
+// (frank_video_pump: a line when the DMA is within three of the last built, else
+// nothing; a no-op on HSTX, whose line IRQ builds).  The old video_pio.c never
+// returns from video_start(): its encode loop pumps the renderer itself.
 static void core1_main(void) {
     video_start(fb);
     for (;;) {
         board_pcprof_core1_poll();   // Debug > PC profiler: this core's SysTick
+#ifdef VIDEO_FRANK
+        if (frank_video_pump()) continue;
+#endif
         amiga_render_pump();
     }
 }
