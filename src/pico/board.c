@@ -24,8 +24,7 @@
 #include <string.h>
 #include "pico/bootrom.h"
 #include <stdlib.h>
-#include <malloc.h>
-#include <unistd.h>
+#include "frank/platform.h"  // frank_sram_free, frank_psram_cs
 
 // connection is possible 00->00 (external pull down)
 static int test_0000_case(uint32_t pin0, uint32_t pin1, int res) {
@@ -68,7 +67,7 @@ static int test_1111_case(uint32_t pin0, uint32_t pin1, int res) {
 
 int board_test_pins(uint32_t pin0, uint32_t pin1) {
     int res = 0;
-    if (pin0 == BUTTER_PSRAM_GPIO || pin1 == BUTTER_PSRAM_GPIO) return res;
+    if (pin0 == frank_psram_cs() || pin1 == frank_psram_cs()) return res;   // the PSRAM's CS1
 #if defined(PICO_DEFAULT_LED_PIN) && PICO_DEFAULT_LED_PIN != 255
     if (pin0 == PICO_DEFAULT_LED_PIN || pin1 == PICO_DEFAULT_LED_PIN) return res;
 #endif
@@ -522,9 +521,6 @@ int board_temp_x10(void) {
     return 270 - (uv10 - 7060) * 1000 / 1721;
 }
 
-uint32_t board_free_heap(void) {
-    extern char __HeapLimit;
-    const struct mallinfo mi = mallinfo();
-    const char *top = (const char *)sbrk(0);
-    return (uint32_t)mi.fordblks + (top < &__HeapLimit ? (uint32_t)(&__HeapLimit - top) : 0);
-}
+// frank-sdk's heap (platform/heap.c, dlmalloc on the SRAM after .bss; the PSRAM is
+// the machine's, not malloc's).
+uint32_t board_free_heap(void) { return (uint32_t)frank_sram_free(); }

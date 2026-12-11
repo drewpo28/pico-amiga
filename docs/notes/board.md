@@ -51,16 +51,17 @@
   clk_sys 540 (PIO divider 2.0, HSTX clk_hstx 135 / 5, VGA / 20; CEA's 864 x 625
   and 856 x 525 lines) and 36 MHz ones for 800x600; Config::load forces the core
   to 1.80 V with it (pico-speccy's DVp2 corrupted SRAM at 1.60-1.70 V); the PSRAM
-  SCK is 540 / 4 = 135 MHz, the proven ceiling (psram.c); the flash limit's
-  divider follows as always (66 -> 60 MHz).
+  SCK is 540 / 4 = 135 MHz, the proven ceiling (main.c's cap on the setting, the
+  bring-up frank-sdk's `frank_psram_init_cs`); the flash limit's divider follows
+  as always (66 -> 60 MHz, `frank_clocks_apply`).
 - PIO TMDS (video_pio.c) goes out by lookup, pico-speccy's scheme with a
   palette per line (tmds_lut.h): a line is 416 entry numbers (one per two
   pixels), a DMA chain + a converter SM turn them into the entries' pin words.
   Core 1 builds lines two ahead, encoding only each new colour / hires pair of
   a line into its page (5 pages for 4 line buffers: a row's second line reuses
   the first's numbers). The entry window must be 64 KB-aligned: it is the
-  `.hdmi_lut` section at ORIGIN(RAM), src/pico/ld/ overrides the SDK's
-  section_ram_vector_table.incl. Entries come from tables of balanced character
+  `.hdmi_lut` section at ORIGIN(RAM), src/pico/ld/frank_ram_first.ld (frank-sdk's
+  linker script takes it in there). Entries come from tables of balanced character
   pairs (tmds_pio.h, tmds_pair.h); hires pairs of different colours use
   per-lane [16][16] tables whose second character may be off by up to 4 levels
   to keep each pair DC-balanced. The word format was checked bit-for-bit
@@ -158,13 +159,33 @@ consumer going through one page resolver) needs 16-32 KB to matter, i.e. a
 smaller framebuffer - which the owner ruled out (2026-11-09).
 
 Freed instead (2026-11-09): Musashi's two hot handler sets share one SRAM window
-as ld overlays (`src/pico/ld/section_extra_post_data.incl`, m68kconf.h
-M68KI_HOT_SECTION; board_load_cpu_overlay() copies the running CPU's set from
-flash at amiga_set_cpu; the heap starts at the window's end, HEAP_LOC): the
-window is the larger set, 20.7 KB, not the sum of 32 KB, and the 68EC020's set
-can grow to the window for free.  The audio ring (16 KB) moved to PSRAM at +2 MB
-+ 32 KB (Paula writes it, the audio tick reads it, no DMA).  Heap on PICO_DV: 19
--> 50 KB.  A linker `.incl` change needs the ELF deleted: ninja does not track it.
+as ld overlays (`src/pico/ld/frank_post_bss.ld`, taken in after .bss by
+frank-sdk's linker script; m68kconf.h M68KI_HOT_SECTION; board_load_cpu_overlay()
+copies the running CPU's set from flash at amiga_set_cpu; the heap starts at the
+window's end): the window is the larger set, 20.7 KB, not the sum of 32 KB, and
+the 68EC020's set can grow to the window for free.  The audio ring (16 KB) moved
+to PSRAM at +2 MB + 32 KB (Paula writes it, the audio tick reads it, no DMA).
+Heap on PICO_DV: 19 -> 50 KB.  (Before 2026-12-11 the fragments were pico-sdk
+2.3 `.incl` overrides, which ninja did not track: a change needed the ELF
+deleted.  frank-sdk's `frank_linker_fragments()` adds them as link dependencies.)
+
+**The platform is frank-sdk's (2026-12-11, `frank_firmware()`):** its boot
+constructor runs the boot guard (3 failed boots in a row enter BOOTSEL, a 16 s
+watchdog until `frank_boot_ok()`, which main.c calls once the platform is up and
+then stops the watchdog: the menu, a DMS, an LhA run longer than it allows) and
+the SRAM heap (dlmalloc after .bss; `board_free_heap()` is `frank_sram_free()`;
+the PSRAM is the machine's, not malloc's); main.c applies the card's clock,
+voltage and flash / PSRAM speeds (`frank_clocks_apply`, `frank_psram_init_cs`:
+FRANK_RUNTIME_BOARD), keeps clk_peri at our 300 MHz rule for the SD card, and
+calls `frank_init()` (its boot log - the reset's cause, a crash's PC - goes into
+the UART log).  Stacks: core 0 on the SDK's 8 KB region at the top of RAM
+(`frank_linker_script STACK_KB 8`: it was 4 KB in SCRATCH_Y spilling into
+SCRATCH_X), core 1 on 4 KB in main RAM (`FRANK_CORE1_STACK`).  The board header
+is the SDK's generated one (`boards/gen/frank_m2.h` for MURM2, ...: the chip,
+flash, PSRAM CS1, HDMI pins); the `_W` / `_WS` builds wait for the SDK's board
+modifier.  A menu reboot is `frank_reboot_clean()` (PSRAM back to SPI first).
+Heap on m2p2 (HSTX): 35.7 -> 29.7 KB (the 8 KB stack region, less the 3 KB of
+clock.c / psram.c that ran from RAM).
 
 Tried and reverted (2026-11-09, commits 4f97e37 / 83856a7): a fetch page pool -
 3 x 8 KB of SRAM holding copies of the chip RAM pages the CPU runs from most,

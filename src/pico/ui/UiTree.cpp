@@ -33,7 +33,7 @@ extern "C" {
 #include "video.h"
 #include "audio_out.h"
 #include "board.h"
-#include "psram.h"
+#include "frank/psram.h"        // frank_psram_size
 #include "ui.h"
 #include "pico/time.h"
 }
@@ -713,7 +713,7 @@ static const char* sysInfoText() {
     // Puya flash (ZERO2): the QE fix's outcome, board.c (4 and 6 are failures).
     if (const uint8_t qe = board_flash_qe())
         add(" Flash QE       : %s\n", qe == 1 ? "was set" : qe == 4 ? "FIX FAILED" : qe == 6 ? "no raw access" : "set at boot");
-    add(" PSRAM          : %u MB, SCK <= %d MHz\n", (unsigned)(psram_size() >> 20), settings_psram_mhz());
+    add(" PSRAM          : %u MB, SCK <= %d MHz\n", (unsigned)(frank_psram_size() >> 20), settings_psram_mhz());
     add(" Machine        : %s, %s\n", machine_name(), machine_rom_name());
     if (Config::machine == MACHINE_A500) add(" Amiga RAM      : 512 KB chip + 512 KB slow (OCS)\n");
     else add(" Amiga RAM      : %u MB chip (%s)\n", (unsigned)(machine_chip_size() >> 20),

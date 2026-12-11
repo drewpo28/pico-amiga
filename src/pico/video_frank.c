@@ -11,9 +11,7 @@
 // counter.  The sound takes the SDK's HDMI audio ring at 48 kHz: audio_out.c's
 // 31.3 kHz tick is upsampled here (hdmi_audio.c's Bresenham) and the producer's
 // rate steered +-1 % to keep the ring half full, as hdmi_audio.c's credit did.
-//
-// The SDK's own clocks, PSRAM and linker script are not used (a later step):
-// only frank_video and the generated board header, hence the console stub.
+// The HDMI pins are the SDK board header's (the platform is the SDK's too: main.c).
 #include "video.h"
 #include <string.h>
 #include "pico.h"
@@ -23,12 +21,6 @@
 #include "frank/video.h"
 
 static const amiga_row_t *fb;
-
-// frank_video registers a "video" console command with the SDK's console; there
-// is none here.
-void frank_console_add(const char *name, void (*fn)(const char *), const char *help) {
-    (void)name; (void)fn; (void)help;
-}
 
 // ---- lines ----------------------------------------------------------------------
 static void __not_in_flash_func(amiga_lines)(uint32_t row, uint32_t sub, frank_line_t *o) {

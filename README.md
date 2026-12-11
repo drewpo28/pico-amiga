@@ -47,9 +47,11 @@ The 68000 and the 68EC020 are [Musashi](https://github.com/kstenerud/Musashi);
 | Pimoroni Pico DV Demo Base + Pico Plus 2 | `PICO_DV` | PIO (SD on PIO SPI) |
 | Waveshare RP2350-PiZero | `ZERO2` | PIO |
 
-The carriers also take a W module: `_W` for a Pico 2 W / Pico Plus 2 W, `_WS`
-for the Waveshare RP2350B-Plus-W (`-DBOARD=MURM2_W`, ...; the radio is not
-used). Pin maps are pico-speccy's (`cmake/boards.cmake`).
+The platform (clocks, PSRAM, heap, linker script, boot guard) is frank-sdk's on every
+board (`frank_firmware()`, `docs/frank-sdk/`). The carriers also take a W module:
+`_W` for a Pico 2 W / Pico Plus 2 W, `_WS` for the Waveshare RP2350B-Plus-W
+(`-DBOARD=MURM2_W`, ...; the radio is not used) - not built until frank-sdk has the
+module as a board modifier. Pin maps are pico-speccy's (`cmake/boards.cmake`).
 
 ## Video modes
 
@@ -132,7 +134,8 @@ Devices > Input has the cursor keys as a joystick, the mouse speed and buttons.
 Firmware (Pico SDK 2.x and an Arm toolchain):
 
 ```sh
-cmake -B build -DPICO_SDK_PATH=/path/to/pico-sdk -DBOARD=MURM2   # MURM, PICO_PC, PICO_DV, ZERO2, ..._W
+git submodule update --init                                       # external/frank-sdk
+cmake -B build -DPICO_SDK_PATH=/path/to/pico-sdk -DBOARD=MURM2   # MURM, PICO_PC, PICO_DV, ZERO2
 cmake --build build -j
 # -> build/m2p2-amiga-0.1.0.uf2
 ```
@@ -182,11 +185,13 @@ src/amiga/     the emulator: platform-independent C11, shared by the firmware an
   gayle.c        the A600's Gayle: ID, IDE port and PCMCIA registers
   ide.c          the A600's IDE hard disks (HDF, virtual RDB for a bare partition)
   akiko.c        the CD32's Akiko: CD drive, NVRAM, chunky-to-planar
-src/pico/      RP2350 firmware: video (HSTX, PIO HDMI, VGA), HDMI audio, PSRAM,
-               clocks, input, disks and DMS, ui/ (the menu, pico-speccy's)
+src/pico/      RP2350 firmware: video (HSTX through frank-sdk, PIO HDMI, VGA), HDMI
+               audio, input, disks and DMS, ui/ (the menu, pico-speccy's); ld/ the
+               linker fragments frank-sdk's script takes in
 host/          the PC builds (SDL2 firmware, test bench) and the tests
 external/      Musashi (+ generated tables), FatFs, TinyUSB, frank-sdk (a submodule:
-               its video driver on the HSTX boards, docs/frank-sdk/)
+               the platform - clocks, PSRAM, heap, linker script, boot guard - and
+               the video driver on the HSTX boards; docs/frank-sdk/)
 tools/         code generators, board debugging from VS Code
 docs/PLAN.md   what is missing and in which order
 ```

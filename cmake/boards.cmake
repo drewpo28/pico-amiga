@@ -1,18 +1,20 @@
 # Board selection and pin maps, from pico-speccy's cmake/board.cmake and
 # cmake/board-pins.cmake (same boards, same GPIO numbers).  Included BEFORE
-# pico_sdk_import.cmake: it picks PICO_BOARD.  Outputs:
+# pico_sdk_import.cmake: it maps the board to frank-sdk's (FRANK_BOARD), whose
+# cmake/board.cmake then picks PICO_BOARD.  Outputs:
 #   BOARD_TAG   firmware file-name prefix (pico-speccy's tags)
 #   VIDEO       HDMI back-end: HSTX when the display is on GPIO 12-19
-#               (video_hstx.c), PIO otherwise (video_pio.c)
+#               (frank-sdk's scanout, video_frank.c), PIO otherwise (video_pio.c)
 #   BOARD_DEFS  compile definitions for the firmware and its drivers
 #
 # Boards: MURM (Murmulator 1), MURM2, PICO_PC, PICO_DV, ZERO2 (Waveshare
 # RP2350-PiZero), and the carriers with a W module plugged in:
 #   *_W   stock Pico 2 W / Pimoroni Pico Plus 2 W (radio on GP23/24/25/29)
 #   *_WS  Waveshare RP2350B-Plus-W (radio on GPIO36-39, GP26-28 -> GPIO40-42)
-# The radio is not used; a W board only moves pins.  Every board needs QSPI
-# PSRAM on the XIP CS1 pin (BUTTER_PSRAM_GPIO on an RP2350A, GPIO47 on an
-# RP2350B): chip RAM lives there.  MURM's PIO-SPI PSRAM (GP18-21) cannot be
+# The radio is not used; a W board only moves pins (not built until frank-sdk
+# has the modifier: below).  Every board needs QSPI PSRAM on the XIP CS1 pin
+# (the SDK board header's FRANK_PSRAM_CS: GPIO8 / 19 on an RP2350A carrier, 47 on
+# an RP2350B): chip RAM lives there.  MURM's PIO-SPI PSRAM (GP18-21) cannot be
 # memory-mapped and is not used.
 set(BOARD "MURM2" CACHE STRING
     "Target board: MURM, MURM2, PICO_PC, PICO_DV, ZERO2, or MURM/MURM2/PICO_PC/PICO_DV + _W/_WS")
@@ -25,18 +27,40 @@ if(NOT CARRIER MATCHES "^(MURM|MURM2|PICO_PC|PICO_DV|ZERO2)$" OR (W_SUFFIX AND C
         "and MURM/MURM2/PICO_PC/PICO_DV with _W or _WS")
 endif()
 
-# ---- board header ----------------------------------------------------------------
-set(PICO_BOARD_HEADER_DIRS ${CMAKE_CURRENT_LIST_DIR}/../src/pico/boards)
-if(CARRIER STREQUAL "ZERO2")
-    set(PICO_BOARD waveshare_rp2350_pizero CACHE STRING "Board type" FORCE)
-elseif(W_SUFFIX STREQUAL "_WS")
-    set(PICO_BOARD pico_amiga_rp2350b_ws CACHE STRING "Board type" FORCE)
-elseif(W_SUFFIX STREQUAL "_W")
-    set(PICO_BOARD pico_amiga_rp2350_w CACHE STRING "Board type" FORCE)
+# ---- board header: frank-sdk's ----------------------------------------------------
+# The platform (clocks, PSRAM, heap, linker script, boot guard) is frank-sdk's
+# (external/frank-sdk, docs/frank-sdk/drivers.md): its cmake/board.cmake picks the
+# generated board header (boards/gen/frank_<id>.h: the chip, the flash, the PSRAM
+# chip select, the HDMI pins) by FRANK_BOARD.  The W / WS modules are not a
+# modifier there yet (the SDK's network item): those builds wait for it, their
+# headers stay in src/pico/boards.
+if(CARRIER STREQUAL "MURM")
+    set(FRANK_BOARD M1 CACHE STRING "Board" FORCE)
+elseif(CARRIER STREQUAL "MURM2")
+    set(FRANK_BOARD M2 CACHE STRING "Board" FORCE)
+elseif(CARRIER STREQUAL "PICO_PC")
+    set(FRANK_BOARD PC CACHE STRING "Board" FORCE)
+elseif(CARRIER STREQUAL "PICO_DV")
+    set(FRANK_BOARD DV CACHE STRING "Board" FORCE)
 else()
-    set(PICO_BOARD pico_amiga_rp2350b CACHE STRING "Board type" FORCE)
+    set(FRANK_BOARD Z0 CACHE STRING "Board" FORCE)
 endif()
-set(PICO_PLATFORM rp2350-arm-s)
+if(W_SUFFIX)
+    message(FATAL_ERROR "BOARD=${BOARD}: the _W / _WS modules are not in frank-sdk yet (the board's "
+        "modifier comes with its network support); build the carrier without the suffix")
+endif()
+# No SDK console: the log is Debug > UART log (dbg_uart.c, a run-time setting on a
+# pin the PS/2 keyboard may share), USB is the input host (our TinyUSB).  The clock,
+# the PSRAM speed and the core voltage are the card's settings: the SDK's boot does
+# nothing board-specific (FRANK_RUNTIME_BOARD), main.c applies them.
+set(FRANK_CONSOLE none CACHE STRING "frank-sdk console (none: dbg_uart.c is the log)")
+set(FRANK_USB_HOST none CACHE STRING "frank-sdk USB host (none: our TinyUSB host)")
+set(FRANK_RUNTIME_BOARD ON CACHE BOOL "frank-sdk: the clock and PSRAM speed come from the settings")
+set(FRANK_SDK_SUBMODULE ${CMAKE_CURRENT_LIST_DIR}/../external/frank-sdk)
+if(NOT EXISTS ${FRANK_SDK_SUBMODULE}/cmake/board.cmake)
+    message(FATAL_ERROR "external/frank-sdk is empty: git submodule update --init")
+endif()
+include(${FRANK_SDK_SUBMODULE}/cmake/board.cmake)
 
 # ---- W module pin moves ----------------------------------------------------------
 # W_HDR26..28: what the Pico header positions GP26/27/28 carry.
@@ -57,26 +81,21 @@ else()
     set(W_LED_PIN 25)
 endif()
 
-# ---- tag and PSRAM CS ------------------------------------------------------------
-# BUTTER_PSRAM_GPIO is the RP2350A carrier's CS1 pin; an RP2350B always uses 47.
+# ---- tag ---------------------------------------------------------------------------
+# The PSRAM's CS1 pin is the SDK board header's (FRANK_PSRAM_CS, and the other
+# package's FRANK_PSRAM_CS_RP2350A / _RP2350B: frank_psram_cs() picks by the chip).
 if(CARRIER STREQUAL "MURM")
     set(BOARD_TAG "m1p2")
-    set(BUTTER_PSRAM_GPIO 19)
 elseif(CARRIER STREQUAL "MURM2")
     set(BOARD_TAG "m2p2")
-    set(BUTTER_PSRAM_GPIO 8)
 elseif(CARRIER STREQUAL "PICO_PC")
     set(BOARD_TAG "PCp2")
-    set(BUTTER_PSRAM_GPIO 8)
 elseif(CARRIER STREQUAL "PICO_DV")
     set(BOARD_TAG "DVp2")
-    set(BUTTER_PSRAM_GPIO 47)
 else()
     set(BOARD_TAG "z0p2")
-    set(BUTTER_PSRAM_GPIO 47)
 endif()
 if(W_SUFFIX STREQUAL "_WS")
-    set(BUTTER_PSRAM_GPIO 47)       # the module's PSRAM pads
     string(APPEND BOARD_TAG "ws")
 elseif(W_SUFFIX STREQUAL "_W")
     string(APPEND BOARD_TAG "w")
@@ -158,8 +177,6 @@ endif()
 if(CARRIER STREQUAL "MURM2" AND W_SUFFIX STREQUAL "_WS")
     list(APPEND BOARD_DEFS NESPAD_PIO=pio2)
 endif()
-list(APPEND BOARD_DEFS
-    BUTTER_PSRAM_GPIO=${BUTTER_PSRAM_GPIO}
-    PICO_DEFAULT_LED_PIN=${W_LED_PIN})
+list(APPEND BOARD_DEFS PICO_DEFAULT_LED_PIN=${W_LED_PIN})
 
-message(STATUS "pico-amiga: board ${BOARD} (${BOARD_TAG}, ${PICO_BOARD}), ${VIDEO} video, ${CPU_MHZ} MHz")
+message(STATUS "pico-amiga: board ${BOARD} (${BOARD_TAG}, frank-sdk ${FRANK_BOARD}: ${PICO_BOARD}), ${VIDEO} video, ${CPU_MHZ} MHz")

@@ -29,7 +29,7 @@
 #include "host_sdl.h"
 extern "C" {
 #include "amiga.h"
-#include "psram.h"
+#include "frank/psram.h"        // FRANK_PSRAM_BASE: the window's address
 #include "video.h"
 }
 
@@ -55,11 +55,11 @@ int main(int argc, char **argv) {
         else { usage(argv[0]); return 2; }
     }
 
-    // The firmware takes its memory from the PSRAM window at PSRAM_BASE.
-    void *ps = mmap((void *)(uintptr_t)PSRAM_BASE, HOST_PSRAM_SIZE, PROT_READ | PROT_WRITE,
+    // The firmware takes its memory from the PSRAM window at FRANK_PSRAM_BASE.
+    void *ps = mmap((void *)(uintptr_t)FRANK_PSRAM_BASE, HOST_PSRAM_SIZE, PROT_READ | PROT_WRITE,
                     MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
-    if (ps != (void *)(uintptr_t)PSRAM_BASE) {
-        fprintf(stderr, "host: cannot map the PSRAM window at 0x%08X\n", PSRAM_BASE);
+    if (ps != (void *)(uintptr_t)FRANK_PSRAM_BASE) {
+        fprintf(stderr, "host: cannot map the PSRAM window at 0x%08X\n", FRANK_PSRAM_BASE);
         return 1;
     }
 

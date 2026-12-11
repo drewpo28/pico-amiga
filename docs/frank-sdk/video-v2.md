@@ -4,9 +4,11 @@ Status: **in work (2026-12-11): frank-sdk branch `video-v2` has the SDK side of 
 (the catalogue, `psx_video` on any row, the line builder; this document's copy there is
 `docs/migrations/video-v2.md`, with the status), and pico-amiga's PICO_PC build runs it
 (`src/pico/video_frank.c` in place of `video_hstx.c` and `hdmi_audio.c`, `external/frank-sdk`
-a submodule; only the video library, not `frank_firmware()`: the owner's decision, the
-platform move is a later step). Bench-verified on m2p2 the same day: picture and HDMI
-sound in every mode of the menu, scanlines, picture position.** The text below is the
+a submodule). Bench-verified on m2p2 the same day: picture and HDMI
+sound in every mode of the menu, scanlines, picture position. The platform move
+followed the same day: pico-amiga is on `frank_firmware()` (the SDK's clocks, PSRAM,
+heap, linker script with the two fragments through `frank_linker_fragments()`, boot
+guard; `docs/notes/board.md`), to be bench-checked.** The text below is the
 proposal as written.
 Written from a reading of frank-sdk at 934e6f8 (2026-12-10, version.txt 0.1.0, no tags
 yet), frank-apple release_2_00, pico-amiga 16629c5 and pico-speccy 712a87f5. The first

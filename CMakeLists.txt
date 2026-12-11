@@ -19,7 +19,7 @@ endif()
 # Boards: cmake/boards.cmake.
 cmake_minimum_required(VERSION 3.13)
 
-include(cmake/boards.cmake)          # before the SDK: it picks PICO_BOARD
+include(cmake/boards.cmake)          # before the SDK: it picks the board (frank-sdk's PICO_BOARD)
 # 16 MB of flash on every board: the built-in ROMs (cmake/roms.cmake) live there.
 set(PICO_FLASH_SIZE_BYTES "16 * 1024 * 1024")
 # TinyUSB 0.21 (pico-speccy's copy): its host stack and xinput_host.c are what the
@@ -30,6 +30,11 @@ project(pico_amiga C CXX ASM)
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_CXX_STANDARD 17)
 pico_sdk_init()
+# frank-sdk (external/frank-sdk, docs/frank-sdk/): the platform and, on the HSTX
+# boards, the video driver.  frank_firmware() below links the platform, sets its
+# linker script and names the image; its libraries are INTERFACE ones, built into
+# this target with its definitions (FRANK_CORE1_STACK below).
+add_subdirectory(${FRANK_SDK_SUBMODULE} frank-sdk)
 
 set(PORT_VERSION "0.1.1")
 set(ROOT ${CMAKE_CURRENT_LIST_DIR})
@@ -53,8 +58,6 @@ add_executable(pico-amiga
     src/pico/video.c
     src/pico/video_modes.c
     src/pico/video_vga.c
-    src/pico/clock.c
-    src/pico/psram.c
     src/pico/usb_disk_stub.c
     src/pico/input.cpp
     src/pico/machine.cpp
@@ -101,12 +104,12 @@ include(cmake/roms.cmake)
 amiga_builtin_roms(pico-amiga)
 pico_generate_pio_header(pico-amiga ${CMAKE_CURRENT_LIST_DIR}/src/pico/drivers/ps2kbd/ps2kbd_mrmltr.pio)
 pico_generate_pio_header(pico-amiga ${CMAKE_CURRENT_LIST_DIR}/src/pico/drivers/audio/audio_i2s.pio)
-# HDMI on the HSTX boards through frank-sdk's video driver (external/frank-sdk,
-# docs/frank-sdk/video-v2.md): its scanout and line builder in place of
-# video_hstx.c, its HDMI audio ring in place of hdmi_audio.c (src/pico/video_frank.c).
-# Only the video library and the board header are taken; clocks, PSRAM and the
-# linker script stay ours for now.  On by default for the HSTX boards (MURM2 is
-# the bench: m2p2); -DVIDEO_FRANK=OFF builds video_hstx.c for the A/B.
+# HDMI on the HSTX boards through frank-sdk's video driver (docs/frank-sdk/video-v2.md):
+# its scanout and line builder in place of video_hstx.c, its HDMI audio ring in
+# place of hdmi_audio.c (src/pico/video_frank.c).  The HDMI pins (PICO_PC's red /
+# green pair swap included) are the SDK board header's.  On by default for the
+# HSTX boards (MURM2 is the bench: m2p2); -DVIDEO_FRANK=OFF builds video_hstx.c
+# for an A/B.
 if(VIDEO STREQUAL "HSTX")
     set(_video_frank_default ON)
 else()
@@ -117,45 +120,28 @@ if(VIDEO STREQUAL "PIO")
     target_sources(pico-amiga PRIVATE src/pico/video_pio.c src/pico/hdmi_audio.c)
     target_compile_definitions(pico-amiga PRIVATE VIDEO_PIO=1)   # the menu's PIO-only rows
     pico_generate_pio_header(pico-amiga ${CMAKE_CURRENT_LIST_DIR}/src/pico/tmds.pio)
-    target_link_libraries(pico-amiga PRIVATE hardware_pio)
+    target_link_libraries(pico-amiga hardware_pio)
 elseif(VIDEO_FRANK)
-    set(FRANK_SDK ${CMAKE_CURRENT_LIST_DIR}/external/frank-sdk)
-    if(NOT EXISTS ${FRANK_SDK}/drivers/video/frank_video.c)
-        message(FATAL_ERROR "external/frank-sdk is empty: git submodule update --init")
-    endif()
-    set(FRANK_VIDEO_SRC
-        ${FRANK_SDK}/drivers/video/frank_video.c
-        ${FRANK_SDK}/drivers/video/frank_video_modes.c
-        ${FRANK_SDK}/drivers/video/hstx/psx_video.c
-        ${FRANK_SDK}/drivers/video/hstx/hstx_packet.c
-        ${FRANK_SDK}/drivers/video/hstx/hstx_data_island_queue.c)
-    target_sources(pico-amiga PRIVATE src/pico/video_frank.c ${FRANK_VIDEO_SRC})
-    target_include_directories(pico-amiga PRIVATE
-        ${FRANK_SDK}/drivers/video/include ${FRANK_SDK}/drivers/video/hstx)
-    # What the SDK's generated board header (boards/gen/frank_pc.h, frank_m2.h)
-    # would say of the HDMI pins, given by hand: our PICO_BOARD stays, and that
-    # header sets the chip and flash too.  Its clock macro is our CPU_MHZ.
-    target_compile_definitions(pico-amiga PRIVATE VIDEO_FRANK=1 FRANK_CPU_MHZ=${CPU_MHZ}
-        FRANK_VIDEO_HDMI_BACKEND_HSTX=1 FRANK_VIDEO_HDMI_BASE=12 FRANK_VIDEO_HDMI_CLK=12
-        FRANK_VIDEO_HDMI_DATA=14 FRANK_VIDEO_HDMI_RGB_NOT_BGR=1 FRANK_VIDEO_HDMI_INVERT_PAIRS=1)
-    if(CARRIER STREQUAL "PICO_PC")
-        # PICO_PC's connector wires the red and green pairs the other way round
-        # (video_hstx.c's lane_bit, pico-speccy's HDMI_PINMAP_SWAP_RG): the pairs
-        # from GPIO12 are clock, blue, red, green, N first, as frank-sdk's
-        # boards/pc.yaml (video.hdmi.pairs) says too.
-        target_compile_definitions(pico-amiga PRIVATE FRANK_VIDEO_HDMI_HAS_PAIRS=1
-            FRANK_VIDEO_HDMI_PAIR0_LANE=3 FRANK_VIDEO_HDMI_PAIR0_PFIRST=0
-            FRANK_VIDEO_HDMI_PAIR1_LANE=0 FRANK_VIDEO_HDMI_PAIR1_PFIRST=0
-            FRANK_VIDEO_HDMI_PAIR2_LANE=2 FRANK_VIDEO_HDMI_PAIR2_PFIRST=0
-            FRANK_VIDEO_HDMI_PAIR3_LANE=1 FRANK_VIDEO_HDMI_PAIR3_PFIRST=0)
-    endif()
+    target_sources(pico-amiga PRIVATE src/pico/video_frank.c)
+    target_link_libraries(pico-amiga frank_video)
+    target_compile_definitions(pico-amiga PRIVATE VIDEO_FRANK=1)
 else()
     target_sources(pico-amiga PRIVATE src/pico/video_hstx.c src/pico/hdmi_audio.c)
 endif()
 target_include_directories(pico-amiga PRIVATE src/pico src/pico/ui src/pico/drivers
     src/pico/drivers/usbhost src/pico/drivers/input external)
 target_compile_definitions(pico-amiga PRIVATE ${BOARD_DEFS}
-    CPU_MHZ=${CPU_MHZ} PORT_VERSION="${PORT_VERSION}" CONFIG_BOARD_TAG="${BOARD_TAG}")
+    CPU_MHZ=${CPU_MHZ} PORT_VERSION="${PORT_VERSION}" CONFIG_BOARD_TAG="${BOARD_TAG}"
+    # frank-sdk's platform, built into this target: the SDK board header's clock
+    # macro is our default (the card's setting runs; FRANK_RUNTIME_BOARD), core 1's
+    # stack the 4 KB the scanout and the renderer were measured on (16 by default)
+    # in SCRATCH_Y (a bank nothing else uses; core 0's is the SDK's region at the
+    # top of main RAM, so nothing spills into it: 4 KB of heap back, DV's floor),
+    # and the boot guard (3 failed boots -> BOOTSEL, a 16 s watchdog until
+    # frank_boot_ok(); main.c stops the watchdog there: the menu, a DMS unpacked
+    # and an LhA extracted run longer than it allows).
+    FRANK_CPU_MHZ=${CPU_MHZ} FRANK_CORE1_STACK=4096
+    "FRANK_CORE1_STACK_SECTION=\".scratch_y.core1_stack\"" FRANK_RUNTIME_BOOT_GUARD=1)
 # A test build that logs from the first boot (Debug > UART log defaults to on).
 option(DBG_UART_DEFAULT_ON "Debug > UART log on by default" OFF)
 if(DBG_UART_DEFAULT_ON)
@@ -178,7 +164,7 @@ set_source_files_properties(
 file(GLOB UI_SRC ${CMAKE_CURRENT_LIST_DIR}/src/pico/ui/*.cpp)
 set_source_files_properties(${UI_SRC} src/pico/app/Config.cpp src/pico/input.cpp
     PROPERTIES COMPILE_OPTIONS "-Wno-missing-field-initializers;-Wno-sign-compare;-Wno-format-truncation")
-target_link_libraries(pico-amiga PRIVATE
+target_link_libraries(pico-amiga
     amiga_core
     sdcard fatfs
     pico_stdlib pico_multicore
@@ -186,10 +172,12 @@ target_link_libraries(pico-amiga PRIVATE
     hardware_adc hardware_flash hardware_exception
     tinyusb_host
 )
+# frank-sdk: the platform (frank_platform), no stdio (FRANK_CONSOLE none), the
+# linker script with an 8 KB main stack (ours was 4 KB in SCRATCH_Y spilling into
+# SCRATCH_X; core 1's 4 KB is FRANK_CORE1_STACK above) and our two fragments
+# (src/pico/ld: the PIO HDMI's entry window first in RAM, Musashi's handler overlay
+# after .bss), the image named below as before.
+frank_firmware(pico-amiga NAME amiga)
+frank_linker_script(pico-amiga STACK_KB 8)
+frank_linker_fragments(pico-amiga ${CMAKE_CURRENT_LIST_DIR}/src/pico/ld)
 set_target_properties(pico-amiga PROPERTIES OUTPUT_NAME "${BOARD_TAG}-amiga-${PORT_VERSION}")
-pico_enable_stdio_uart(pico-amiga 0)
-pico_enable_stdio_usb(pico-amiga 0)
-# The PIO HDMI's entry window first in RAM (src/pico/ld/section_ram_vector_table.incl).
-pico_add_linker_script_override_path(pico-amiga ${CMAKE_CURRENT_LIST_DIR}/src/pico/ld
-    FILES section_ram_vector_table.incl)
-pico_add_extra_outputs(pico-amiga)

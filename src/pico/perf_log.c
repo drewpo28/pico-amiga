@@ -11,7 +11,7 @@
 #include "hdmi_audio.h"
 
 // The QMI SCK a limit gives: clk_sys over the smallest whole divider that keeps
-// under it, never below 2 (clock.c / psram.c).
+// under it, never below 2 (frank-sdk's rule, platform/clocks.c and psram.c).
 static unsigned sck(unsigned mhz, unsigned limit) {
     unsigned d = (mhz + limit - 1) / limit;
     if (d < 2) d = 2;

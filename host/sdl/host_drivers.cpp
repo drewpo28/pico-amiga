@@ -14,8 +14,7 @@ extern "C" {
 #include "video.h"
 #include "audio_out.h"
 #include "audio_reader.h"
-#include "psram.h"
-#include "clock.h"
+#include "frank/platform.h"
 }
 #include "input_devices.h"
 
@@ -58,10 +57,17 @@ extern "C" uint32_t board_free_heap(void) { return 0; }
 
 void __wfi(void) { std::this_thread::sleep_for(std::chrono::milliseconds(1)); }
 
-// ---- psram.h / clock.h: host_main.cpp maps the window at PSRAM_BASE -------------
-extern "C" uint32_t psram_init(unsigned cs_pin, int max_mhz) { (void)cs_pin; (void)max_mhz; return HOST_PSRAM_SIZE; }
-extern "C" uint32_t psram_size(void) { return HOST_PSRAM_SIZE; }
-extern "C" int clock_overclock(int mhz, int flash_mhz, int vreg_mv) { (void)flash_mhz; (void)vreg_mv; return mhz; }
+// ---- frank-sdk's platform (frank/platform.h): host_main.cpp maps the PSRAM window
+// at FRANK_PSRAM_BASE; the clocks, the boot guard and the watchdog are nothing here.
+extern "C" bool frank_clocks_apply(unsigned, unsigned, unsigned, int) { return true; }
+extern "C" unsigned frank_psram_cs(void) { return 47; }
+extern "C" size_t frank_psram_init_cs(unsigned, unsigned) { return HOST_PSRAM_SIZE; }
+extern "C" size_t frank_psram_size(void) { return HOST_PSRAM_SIZE; }
+extern "C" void frank_init(const char *, const char *) {}
+extern "C" void frank_boot_ok(void) {}
+extern "C" void frank_watchdog_stop(void) {}
+extern "C" void frank_launch_core1(void (*entry)(void)) { multicore_launch_core1(entry); }
+extern "C" void frank_reboot_clean(bool) { watchdog_reboot(0, 0, 0); for (;;) {} }
 
 // ---- video.h ----------------------------------------------------------------------
 // The Video > Mode timing as the HSTX scanout runs it (video_modes.c): one output

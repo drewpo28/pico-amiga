@@ -1,7 +1,7 @@
 // pico-amiga — the menu's hooks into the firmware (UiPlatform.h).
 #include "UiPlatform.h"
 #include "pico/stdlib.h"
-#include "hardware/watchdog.h"
+#include "frank/platform.h"     // frank_reboot_clean
 #include <stdio.h>
 #include "input.h"
 #include "machine.h"
@@ -130,9 +130,11 @@ namespace OSD {
 
 void clickNoPause() {}
 
+// frank-sdk's reboot: core 1 off, the PSRAM back in SPI mode (in QPI it answers the
+// boot ROM's flash probe on the shared bus), the boot clock and flash timing; asked
+// for, so not a failed boot to the boot guard.
 void esp_hard_reset() {
-    watchdog_reboot(0, 0, 0);
-    for (;;) tight_loop_contents();
+    frank_reboot_clean(false);
 }
 
 }  // namespace OSD
