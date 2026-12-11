@@ -101,7 +101,7 @@ void hdmi_audio_set_enabled(bool on) { au_enabled = on; }
 
 void hdmi_audio_counts(uint32_t *full, uint32_t *starve, uint32_t *min_depth) {
     *full = au_full;
-    *starve = 0;
+    *starve = frank_hdmi_audio_starved();   // frames the output wanted and the ring did not hold
     *min_depth = au_min == ~0u ? 0 : au_min;
     au_min = ~0u;
 }
