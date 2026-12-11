@@ -169,7 +169,8 @@ Heap on PICO_DV: 19 -> 50 KB.  (Before 2026-12-11 the fragments were pico-sdk
 2.3 `.incl` overrides, which ninja did not track: a change needed the ELF
 deleted.  frank-sdk's `frank_linker_fragments()` adds them as link dependencies.)
 
-**The platform is frank-sdk's (2026-12-11, `frank_firmware()`):** its boot
+**The platform is frank-sdk's (2026-12-11, `frank_firmware()`; bench-verified on m2p2
+the same day):** its boot
 constructor runs the boot guard (3 failed boots in a row enter BOOTSEL, a 16 s
 watchdog until `frank_boot_ok()`, which main.c calls once the platform is up and
 then stops the watchdog: the menu, a DMS, an LhA run longer than it allows) and

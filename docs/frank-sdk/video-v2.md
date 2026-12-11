@@ -8,7 +8,7 @@ a submodule). Bench-verified on m2p2 the same day: picture and HDMI
 sound in every mode of the menu, scanlines, picture position. The platform move
 followed the same day: pico-amiga is on `frank_firmware()` (the SDK's clocks, PSRAM,
 heap, linker script with the two fragments through `frank_linker_fragments()`, boot
-guard; `docs/notes/board.md`), to be bench-checked.** The text below is the
+guard; `docs/notes/board.md`), bench-verified on m2p2 the same day.** The text below is the
 proposal as written.
 Written from a reading of frank-sdk at 934e6f8 (2026-12-10, version.txt 0.1.0, no tags
 yet), frank-apple release_2_00, pico-amiga 16629c5 and pico-speccy 712a87f5. The first
