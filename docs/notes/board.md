@@ -90,12 +90,13 @@
   blank-line back porch + width) the blank lines played ~300 px, the frame ran at
   63 Hz and no display locked (PCp2, MURM2: HSTX had never shown a picture); split
   into runs of 255 the stream fell apart. Lines/s per mode is the check.
-  **Open (2026-12-11):** the PICO_PC build now runs frank-sdk's scanout instead
+  **Superseded (2026-12-11):** the HSTX boards now run frank-sdk's scanout
   (video_frank.c, VIDEO_FRANK; external/frank-sdk `drivers/video/hstx/psx_video.c`),
   whose command lists do use RAW_REPEAT (blank lines as one repeat of back porch +
-  width, 688 at 640x480, 756 at 720x576), verified on its own boards (FRANK Next,
-  MURM2 with frank-dos). If PCp2 shows the 63 Hz symptom again, that is the first
-  thing to look at; video_hstx.c stays in the tree (-DVIDEO_FRANK=OFF) for the A/B.
+  width, 756 at 720x576), and m2p2 shows the picture and plays the sound with it, in
+  every mode of the menu, with scanlines and the picture position. So the 2026-10-29
+  failure was in video_hstx.c's own lists, not in RAW_REPEAT as such; video_hstx.c
+  stays in the tree (-DVIDEO_FRANK=OFF) only for an A/B.
 - **No DMA reads from PSRAM while the PIO TMDS scanout runs** (PICO_DV): the DMA
   has one read master, a PSRAM read stalls it for hundreds of ns, the video
   channel starves and HDMI drops (tried: a per-line bitplane prefetch, hires
