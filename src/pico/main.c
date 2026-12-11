@@ -38,7 +38,10 @@
 // Settings: /.config/pico-amiga/<board>/storage.nvs (app/Config.h).
 //
 // Boot failures paint the screen one colour and blink the LED:
-//   red = no or too little PSRAM, magenta = no ROM and no card, blue = no ROM.
+//   red = no PSRAM answered on any chip select (an RP2350B module: orange),
+//   yellow = a PSRAM answered its ID but failed the read-back (an RP2350B: lime;
+//   wiring, or a part that is not APS6404-compatible), magenta = no ROM and no
+//   card, blue = no ROM.
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
@@ -209,41 +212,27 @@ int main(void) {
     }
     // PSRAM first: its bring-up runs QMI direct mode, during which nothing on
     // either core may fetch from flash (core 1 is not started yet, USB is off).
-    // The CS1 pin is the SDK board header's for this chip package first (RP2350A
-    // carriers wire it to GPIO 19, RP2350B modules to 47), then the carrier's
-    // other XIP_CS1 pins that nothing drives at power-up, in pico-speccy's order
-    // (its BUTTER_PSRAM_PINS): an RP2350B module with its chip on 19 in a MURM
-    // socket (the red screen of 2026-12-11), the MURM2 / PICO_PC module pads on 8,
-    // and 0 everywhere but MURM (its PS/2 clock). A chip on 0 takes the UART log's
-    // pin on MURM2 / PICO_PC (the log goes dark from there) and PICO_PC's PS/2
-    // clock (that keyboard is off then: USB).
+    // The SDK probes the board file's chip selects: the one for this chip package
+    // first (RP2350A carriers wire it to GPIO 19, RP2350B modules to 47), then
+    // the board's cs_probe pins that nothing drives at power-up (pico-speccy's
+    // order: an RP2350B module with its chip on 19 in a MURM socket, the red
+    // screen of 2026-12-11; the MURM2 / PICO_PC pads on 8 and 0; DV / ZERO2 on
+    // 0). A chip on 0 takes the UART log's pin on MURM2 / PICO_PC (the log goes
+    // dark from there) and PICO_PC's PS/2 clock (that keyboard is off then: USB).
     const int psram_mhz = settings_psram_mhz() < PSRAM_QMI_SCK_HW_MAX_MHZ ? settings_psram_mhz()
                                                                           : PSRAM_QMI_SCK_HW_MAX_MHZ;
-    unsigned psram_cs = frank_psram_cs();
-    BOOT_STEP("psram on CS1 GPIO %u (chip %c)", psram_cs, board_chip_package());
-    uint32_t psram = frank_psram_init_cs(psram_cs, (unsigned)psram_mhz);
-#if defined(MURM)
-#define PSRAM_CS_MORE 19
-#elif defined(MURM2) || defined(PICO_PC)
-#define PSRAM_CS_MORE 8, 0
-#else
-#define PSRAM_CS_MORE 0
-#endif
-    static const uint8_t psram_more[] = { PSRAM_CS_MORE };
-    for (unsigned i = 0; !psram && i < sizeof psram_more; i++) {
-        const unsigned cs = psram_more[i];
-        if (cs == psram_cs) continue;
-        BOOT_STEP("psram: none on GPIO %u, trying CS1 GPIO %u", psram_cs, cs);
+    BOOT_STEP("psram: CS1 GPIO %u first (chip %c)", frank_psram_cs(), board_chip_package());
 #ifdef DBG_UART_TX_PIN
-        if (cs == DBG_UART_TX_PIN) dbg_uart_flush();   // the log's own pin: its bytes out first
+    dbg_uart_flush();   // a candidate may be the log's own pin: its bytes out first
 #endif
-        psram_cs = cs;
-        psram = frank_psram_init_cs(cs, (unsigned)psram_mhz);
+    const uint32_t psram = frank_psram_probe((unsigned)psram_mhz);
+    const unsigned psram_cs = frank_psram_cs();
 #ifdef DBG_UART_TX_PIN
-        if (!psram && cs == DBG_UART_TX_PIN) gpio_set_function(cs, GPIO_FUNC_UART);   // the log back
+    // a failed probe of the log's pin released it: the log back, unless a chip sits there
+    if (dbg_uart_active() && !(psram && psram_cs == DBG_UART_TX_PIN))
+        gpio_set_function(DBG_UART_TX_PIN, GPIO_FUNC_UART);
 #endif
-    }
-    BOOT_STEP("psram %u KB", (unsigned)(psram / KB));
+    BOOT_STEP("psram %u KB on CS1 GPIO %u", (unsigned)(psram / KB), psram_cs);
     // The platform is up: the SDK's boot log (the reset's cause, the clocks, the
     // PSRAM, the heap) into ours, its stall watcher on.  The PSRAM stays the
     // machine's (the layout above), not malloc's: no frank_heap_add_psram().
@@ -274,7 +263,17 @@ int main(void) {
     printf("psram %u KB (SCK <= %d MHz), video %s\n", (unsigned)(psram / KB), psram_mhz,
            video_is_vga() ? "VGA" : "HDMI");
     dbg_uart_pump();
-    if (psram < 2 * MB) fail(0xF00);
+    if (psram < 2 * MB) {
+        // the screen tells the probe's finding apart (the header's colour table):
+        // nothing answered, or a part answered its ID and failed the read-back
+        uint8_t mf, kgd;
+        const int answered = frank_psram_answered_cs(&mf, &kgd);
+        if (answered >= 0)
+            printf("psram: a part on CS1 GPIO %d answered ID %02X %02X and failed its read-back\n", answered, mf, kgd);
+        dbg_uart_pump();
+        const bool rp2350b = board_chip_package() == 'B';
+        fail(answered >= 0 ? (rp2350b ? 0x8F0 : 0xFF0) : (rp2350b ? 0xF80 : 0xF00));
+    }
     uint8_t *ps = (uint8_t *)FRANK_PSRAM_BASE;
 
     amiga_config_t cfg;
