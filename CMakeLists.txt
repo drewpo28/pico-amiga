@@ -61,6 +61,11 @@ if(VIDEO_FRANK AND VIDEO STREQUAL "PIO")
     set(FRANK_HDMI_LUT_PIC_W 720 CACHE STRING "" FORCE)
     set(FRANK_HDMI_LUT_SCALES "1;2" CACHE STRING "" FORCE)
     set(FRANK_HDMI_LUT_FORMATS "pal8;pal4;rgb444" CACHE STRING "" FORCE)
+    # The LUT's two state machines on pio0, where video_pio.c had them: pio1 is
+    # ours (the SD card, the PS/2 keyboard, the NES pad, I2S), and the DV and
+    # MURM board files put the SDK's video on pio1 (PICO_DV: "No PIO state
+    # machines are available" at hdmi_start, seen over SWD 2026-12-11).
+    add_compile_definitions(FRANK_PIO_VIDEO=0)
 endif()
 add_subdirectory(${FRANK_SDK_SUBMODULE} frank-sdk)
 
