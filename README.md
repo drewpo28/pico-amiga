@@ -108,7 +108,9 @@ the archive changes. Games that want "other memory" need Machine > A1200 (or
 A600) > Fast RAM (a Zorro II board; 4 MB leaves no room for DMS images).
 
 If the board cannot start, the screen turns one colour and the LED blinks:
-red = no PSRAM, magenta = no ROM and no SD card, blue = no ROM.
+red = no PSRAM answered on any chip select, yellow = a PSRAM answered its ID but
+failed the read-back (wiring; a chip resoldered fixed one), magenta = no ROM and no
+SD card, blue = no ROM.
 
 ## Keys
 
