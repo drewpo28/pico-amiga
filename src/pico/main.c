@@ -211,9 +211,9 @@ int main(void) {
     }
     // PSRAM first: its bring-up runs QMI direct mode, during which nothing on
     // either core may fetch from flash (core 1 is not started yet, USB is off).
-    // The SDK probes the board file's chip selects: the one for this chip package
-    // first, then its cs_probe pins (the module's other pin, the carrier's PSRAM
-    // pads). A chip on GPIO 0 takes the UART log's pin on MURM2 / PICO_PC (the
+    // The SDK probes the board file's chip selects in its order, skipping the
+    // pins this chip package lacks (the module's pin first, then the carrier's
+    // PSRAM pads). A chip on GPIO 0 takes the UART log's pin on MURM2 / PICO_PC (the
     // log goes dark from there) and PICO_PC's PS/2 clock (that keyboard is USB then).
     const int psram_mhz = settings_psram_mhz() < PSRAM_QMI_SCK_HW_MAX_MHZ ? settings_psram_mhz()
                                                                           : PSRAM_QMI_SCK_HW_MAX_MHZ;

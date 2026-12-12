@@ -13,8 +13,8 @@
 #   *_WS  Waveshare RP2350B-Plus-W (radio on GPIO36-39, GP26-28 -> GPIO40-42)
 # The radio is not used; a W board only moves pins (not built until frank-sdk
 # has the modifier: below).  Every board needs QSPI PSRAM on the XIP CS1 pin
-# (the SDK board header's FRANK_PSRAM_CS: GPIO8 / 19 on an RP2350A carrier, 47 on
-# an RP2350B): chip RAM lives there.  MURM's PIO-SPI PSRAM (GP18-21) cannot be
+# (the SDK board file's psram.cs list, probed in order: 47 on an RP2350B module,
+# 8 / 19 on an RP2350A carrier): chip RAM lives there.  MURM's PIO-SPI PSRAM (GP18-21) cannot be
 # memory-mapped and is not used.
 set(BOARD "MURM2" CACHE STRING
     "Target board: MURM, MURM2, PICO_PC, PICO_DV, ZERO2, or MURM/MURM2/PICO_PC/PICO_DV + _W/_WS")
@@ -82,8 +82,8 @@ else()
 endif()
 
 # ---- tag ---------------------------------------------------------------------------
-# The PSRAM's CS1 pin is the SDK board header's (FRANK_PSRAM_CS, and the other
-# package's FRANK_PSRAM_CS_RP2350A / _RP2350B: frank_psram_cs() picks by the chip).
+# The PSRAM's CS1 pins are the SDK board file's (FRANK_PSRAM_CS_LIST, in probe
+# order; frank_psram_probe() skips the pins this chip package lacks).
 if(CARRIER STREQUAL "MURM")
     set(BOARD_TAG "m1p2")
 elseif(CARRIER STREQUAL "MURM2")
