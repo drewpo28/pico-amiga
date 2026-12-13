@@ -370,6 +370,13 @@
   Roots' zigzag / rings / rays part scrolls odd and even planes 0-63 a line with
   FMODE 3 (eight plane pointers, BPLCON1 and BPLCON4 per line); with the four
   classic bits alone its patterns were a dense weave of 16-pixel cells.
+- **AGA BSCAN2 (FMODE bit 14) picks the modulo by line, not by plane**
+  (dma_bplmod in denise.c): every plane adds BPL1MOD when
+  `((DIWSTRT >> 8) ^ (vpos ^ 1)) & 1`, BPL2MOD otherwise (WinUAE
+  bitplane_rga_ptmod). Depth's Desire shows its 4-plane lowres pictures so,
+  BPL1MOD -40 / BPL2MOD 0: each line twice. Ignored, the odd planes kept
+  repeating one line - full-height vertical bands over its zoom part.
+  make_bscan2_adf.py / smoke "aga bscan2".
 - **A colour written to an entry nothing shows is applied without drawing up
   to it** (o_step, color_shown: AGA plain single playfield - the playfield's
   v ^ BPLAM entries, the armed sprites' ESPRM / OSPRM banks, COLOR00).  Roots'

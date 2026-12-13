@@ -165,6 +165,34 @@ $BIN --rom "$ROMS/aros-rom.bin" --ext "$ROMS/aros-ext.bin" --slow --adf "$OUT/ha
      --frames 600 --shot 600:"$OUT/ham7-rt.png" > /dev/null 2>&1
 if cmp -s "$OUT/ham7.png" "$OUT/ham7-rt.png"; then echo "PASS ocs ham7 render thread"; else echo "FAIL ocs ham7 render thread"; fail=1; fi
 
+# 5e. AGA BSCAN2 (make_bscan2_adf.py, FMODE bit 14): all planes BPL1MOD on one
+#     line, BPL2MOD on the next - with -40 / 0 each line shows twice: from the
+#     window's top, runs of 4 output rows, white then black (without it: all white).
+python3 host/tests/make_bscan2_adf.py "$OUT/bscan2.adf"
+$BIN --rom "$ROMS/aros-rom.bin" --ext "$ROMS/aros-ext.bin" --a1200 --aga --adf "$OUT/bscan2.adf" \
+     --frames 1200 --shot 1200:"$OUT/bscan2.png" > "$OUT/bscan2.log" 2>&1
+python3 - "$OUT/bscan2.png" <<'PY' && echo "PASS aga bscan2" || { echo "FAIL aga bscan2"; fail=1; }
+import sys, struct, zlib
+d = open(sys.argv[1], 'rb').read()
+w, h = struct.unpack('>II', d[16:24])
+raw, p = b'', 8
+while p < len(d):
+    n, t = struct.unpack('>I4s', d[p:p + 8])
+    if t == b'IDAT': raw += d[p + 8:p + 8 + n]
+    p += 12 + n
+raw = zlib.decompress(raw)
+col = [tuple(raw[y * (1 + 3 * w) + 1 + 3 * (w // 2):][:3]) for y in range(h)]
+runs = []
+for c in col:
+    if runs and runs[-1][0] == c: runs[-1][1] += 1
+    else: runs.append([c, 1])
+# Inside the window (the border's runs at either end left out): 4-row runs, white first.
+inner = runs[1:-1]
+ok = len(inner) >= 100 and inner[0][0] == (255, 255, 255)
+ok &= all(n == 4 and c in ((0, 0, 0), (255, 255, 255)) for c, n in inner)
+sys.exit(0 if ok else 1)
+PY
+
 # 6. A600 (Gayle, make_gayle_adf.py): its ID $D0, the empty IDE port, no CIA
 #    mirror at $A00000; the A500+ has none of them.  And a snapshot round trip
 #    on the A600 (the GAYL block, MACH's Gayle).
