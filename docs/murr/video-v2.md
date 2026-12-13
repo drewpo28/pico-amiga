@@ -151,6 +151,13 @@ SOFTTV, TV and TFT (MURR f3e700f), the rest of phase 5, are in the SDK only:
 - `FRANK_VIDEO_OUT=tv`: pico-speccy's `tv.c` on the VGA ladder.
 - `FRANK_VIDEO_OUT=tft`: pico-speccy's `st7789.c` (ST7789 or ILI9341), a line backend pushed by `frank_video_pump`.
 - pico-amiga does not build them. Its images are `auto`; heaps and `smoke.sh` are unchanged.
+**Phase 6 (2026-12-14), done in the owner's fork:**
+- MURR `main` on drewpo28/murr was fast-forwarded to video-v2 and tagged `v0.2.0` (fed91cf). rh1tech/murr was not touched, as the owner chose.
+- The submodule is on `v0.2.0` and `.gitmodules` now tracks `main`.
+- pico-amiga takes only MURR's video. `video_hstx.c`, `video_pio.c`, `video_vga.c`, `hdmi_audio.c`, `tmds*` and `-DVIDEO_FRANK` are gone, and so is the host's `tmds_test`: `check-release.sh` runs MURR's host tests instead.
+- Heaps are as in phase 5 (DV 8900 B); `smoke.sh` passes 49/49.
+- MURR's whole CI matrix was built here: 117 example builds, the host builds, and frank-idtech1 / war2 / apple on M2.
+- Not checked: the frames and PERF on the boards.
 The text below is the proposal as
 written; where the code deviates it says so in `frank/video.h` (the window in output
 pixels with the line's own `xscale`, no `xscale2`).
