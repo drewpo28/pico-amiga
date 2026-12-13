@@ -10,11 +10,16 @@
 // trackdisk.device's normal "read a whole revolution and find the sectors"
 // logic works unchanged.  Write DMA decodes the MFM back into sectors.
 //
-// The data moves at DMA start; DSKBLK is raised after the transfer time scaled
-// by `turbo` (amiga_set_floppy_speed; FLOPPY_TURBO by default, 1 = real speed,
-// 32 us per word), and while a DMA runs the index pulses come `turbo` times as
-// often too: a drive that spins faster,
-// so a transfer still spans as many revolutions as on hardware.  Barbarian
+// A read's words reach chip RAM as the disk turns, `turbo` times as fast as on
+// hardware (amiga_set_floppy_speed; FLOPPY_TURBO by default, 1 = real speed,
+// 32 us per word): 2 * turbo a line, DSKBLK when the last is in.  While a DMA
+// runs the index pulses come `turbo` times as often too: a drive that spins
+// faster, so a transfer still spans as many revolutions as on hardware.  (They
+// all moved at the DMA's start once: Super Cars' loader reads the sectors up to
+// the gap one word more than it needs, decodes the last as soon as that word
+// is in and starts the read for the rest at once - with every word there at
+// the start, that came before the read had run, the head went back to where it
+// really was, and the rest began at sector 10 instead of sector 0.)  Barbarian
 // (Palace) starts a two-revolution read on an index pulse and stops it on the
 // third, its DSKBLK handler only a fallback; with the index at real speed the
 // read ended first, the loader returned with its index handler still on the
@@ -84,6 +89,7 @@ static uint32_t dma_lines_left;
 // its time in lines - to put the head where it is when the read is cut short.
 static uint32_t rd_pos0, rd_words, rd_lines;
 static bool     rd_active;
+static uint32_t rd_copied;               // its words in chip RAM so far (rd_copy)
 static uint32_t dma_end_frame;           // A.frame when the last DMA ended (amiga_floppy_status)
 static int      last_drive = -1;
 static uint8_t  last_sector = 11;        // where the last DMA started (amiga_floppy_status)
@@ -207,19 +213,31 @@ static void dma_start(void) {
     prof_switch(prof);
 }
 
-// A read stopped before its end (DSKLEN written again): the words were all
-// handed over at its start and rot_pos moved past them, but the head has only
-// turned as far as the time it ran.  RoboCop's loader reads one sector, looks at
-// its header as soon as it is in, and restarts at once for a sector it does not
-// want - with the head at the read's end it found every other sector only, and
-// waited forever for the odd ones.
+// The running read's words up to `upto` into chip RAM, the head after them.
+static void rd_copy(uint32_t upto) {
+    if (upto > rd_words) upto = rd_words;
+    if (upto > rd_copied && drv[dma_drive].inserted) {
+        ensure_track(dma_drive);        // the same track, unless it stepped (or a snapshot load)
+        const uint16_t *track = A.cfg.track;
+        uint32_t pos = (rd_pos0 + rd_copied) % TRACK_WORDS;
+        for (uint32_t n = rd_copied; n < upto; n++) {
+            chip_ww(dskpt + n * 2, track[pos]);
+            if (++pos == TRACK_WORDS) pos = 0;
+        }
+        rd_copied = upto;
+    }
+    rot_pos = (rd_pos0 + rd_copied) % TRACK_WORDS;
+}
+
+// A read stopped before its end (DSKLEN written again): the words in so far
+// stay, the head is after them - as far as the time it ran.  RoboCop's loader
+// reads one sector, looks at its header as soon as it is in, and restarts at
+// once for a sector it does not want - with the head at the read's end it
+// found every other sector only, and waited forever for the odd ones.
 static void abort_read(void) {
     if (!rd_active) return;
+    rd_copy((rd_lines - dma_lines_left) * 2 * turbo);
     rd_active = false;
-    const uint32_t ran = rd_lines - dma_lines_left;
-    uint32_t done = ran * 2 * turbo;
-    if (done > rd_words) done = rd_words;
-    rot_pos = (rd_pos0 + done) % TRACK_WORDS;
 }
 
 static void dma_start_(void) {
@@ -248,11 +266,8 @@ static void dma_start_(void) {
     }
     last_sector = (uint8_t)(pos / SECTOR_WORDS);
     rd_pos0 = pos; rd_words = words; rd_lines = dma_lines_left; rd_active = true;
-    for (uint32_t n = 0; n < words; n++) {
-        chip_ww(dskpt + n * 2, track[pos]);
-        if (++pos == TRACK_WORDS) pos = 0;
-    }
-    rot_pos = pos;
+    rd_copied = 0;
+    rot_pos = pos;                      // the words follow line by line (floppy_line)
 }
 
 static void dma_finish(void) {
@@ -297,15 +312,17 @@ AMIGA_HOT void floppy_line(void) {
         if (dv->inserted || dv->empty_lines >= SWAP_LINES) continue;
         if (++dv->empty_lines == SWAP_LINES && dv->pending) put_in(d, &dv->next);
     }
-    // 32 us per word, 64 us per line.  Not while a read DMA is running: its words
-    // were handed over at the start and rot_pos is already at their end, where the
-    // head is when the transfer completes.  Turning on meanwhile (the wait is
-    // `turbo`-scaled, the turning was not) carried the head past the gap:
+    // 32 us per word, 64 us per line.  Not while a read DMA is running: rd_copy
+    // puts the head after the words handed over so far, `turbo` times as fast.
+    // Turning on as well (the wait is `turbo`-scaled, the turning was not)
+    // carried the head past the gap:
     // Hero Quest's loader reads a sector header, then "the sectors up to the gap",
     // then "the next sector" - expected to be sector 0 - and kept getting 2.
     if (!(dma_on && !dma_write)) rot_pos += 2;
-    if (dma_on && dma_drive >= 0 && drv[dma_drive].inserted && drv[dma_drive].motor) {
-        if (dma_lines_left && --dma_lines_left == 0) dma_finish();
+    if (dma_on && dma_drive >= 0 && drv[dma_drive].inserted && drv[dma_drive].motor && dma_lines_left) {
+        --dma_lines_left;
+        if (rd_active) rd_copy(dma_lines_left ? (rd_lines - dma_lines_left) * 2 * turbo : rd_words);
+        if (!dma_lines_left) dma_finish();
     }
     // One index pulse per revolution on CIA-B /FLAG while a selected drive spins
     // (`turbo` times as often during a transfer, as the transfer itself).
@@ -478,7 +495,12 @@ void floppy_state(st_t *s) {
         if (ndrives < 0 || ndrives > NDRIVES) ndrives = 1;
         if (sel < -1 || sel >= NDRIVES) sel = -1;
         if (dma_drive < -1 || dma_drive >= NDRIVES) dma_drive = -1;
+        if (dma_drive < 0) rd_active = false;
         rot_pos %= TRACK_WORDS;
+        // A running read's words so far are in the saved chip RAM (the format
+        // has no field for them: they follow from its time).
+        rd_copied = rd_active ? (rd_lines - dma_lines_left) * 2 * turbo : 0;
+        if (rd_copied > rd_words) rd_copied = rd_words;
     }
 }
 

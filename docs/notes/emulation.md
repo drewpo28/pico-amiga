@@ -270,11 +270,16 @@
   Barbarian's loader stops a two-revolution read on the third index; with
   only DSKBLK scaled its index handler stayed on the level 6 vector and the OS
   hung in a storm of uncleared EXTER interrupts (black screen).
-- **A read cut short leaves the head where the time took it** (floppy.c
-  abort_read): the words are handed over at the DMA's start, but a DSKLEN write
-  that stops it puts rot_pos at start + the words that read time covers.
-  RoboCop's loader looks at a sector's header and restarts at once for a sector
-  it does not want; with the head at the read's end it saw every other sector.
+- **A read's words reach chip RAM as the disk turns** (floppy.c rd_copy,
+  issue #2): 2 x turbo a line from floppy_line, the head after them; a DSKLEN
+  write that stops the read keeps the words in so far and the head there
+  (abort_read).  RoboCop's loader looks at a sector's header and restarts at
+  once for a sector it does not want; with the head at the read's end it saw
+  every other sector.  Super Cars' loader reads the sectors up to the gap one
+  word more than it needs and starts the next read when that word is in: with
+  every word handed over at the start, that came before the read had run and
+  the next read began at sector 10, not 0.  Snapshots: the words copied follow
+  from rd_lines - dma_lines_left (no new field).
 - **A card command a block makes loading skip frames** (the Win+F8 band's FPS
   orange while a disk is read; PERF `dsk` 2 ms a frame, 2026-11-10): a track is
   read in one go into the end of the track buffer and encoded in place
