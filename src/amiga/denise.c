@@ -324,6 +324,18 @@ AMIGA_HOT static void compute_ddf(agnus_t *f) {
     f->nunits = b < a ? 0 : (b - a + u - 1) / u + 1;
 }
 
+// Plane p's modulo at the end of the DMA side's line.  AGA's BSCAN2 (FMODE bit
+// 14, scan doubling): every plane takes BPL1MOD on one line and BPL2MOD on the
+// next, by the line's parity against DIWSTRT's (WinUAE bitplane_rga_ptmod).
+// Desire's 4-plane lowres pictures run BPL1MOD -40 / BPL2MOD 0 so: each line
+// shown twice; with the odd planes kept on BPL1MOD they repeated one line down
+// the screen (vertical bands).
+AMIGA_HOT static inline int32_t dma_bplmod(int p) {
+    if (A.aga && (dma_st.fmode & 0x4000))
+        return bplmod[(((dma_st.diwstrt >> 8) ^ (dma_st.vpos ^ 1)) & 1) ? 0 : 1];
+    return bplmod[p & 1];
+}
+
 // DMA side: unit k's chip RAM reads (PSRAM latency: the BPLRD bucket), into
 // the word ring.  A hires plane's two words (super-hires: each pair of its four)
 // are one 32-bit read when they share a word.
@@ -335,7 +347,7 @@ AMIGA_HOT static void dma_unit(int k) {
     if (dma_skip) {                                     // the frame is not drawn: the pointers move as below
         for (int p = 0; p < np; p++) {
             bplpt[p] = (bplpt[p] & ~align) + 2u * (uint32_t)nw;
-            if (k == dma_st.nunits - 1) bplpt[p] += (uint32_t)(int32_t)bplmod[p & 1];
+            if (k == dma_st.nunits - 1) bplpt[p] += (uint32_t)dma_bplmod(p);
         }
         return;
     }
@@ -364,7 +376,7 @@ AMIGA_HOT static void dma_unit(int k) {
                     v = (v & 0xFF00FF00u) >> 8 | (v & 0x00FF00FFu) << 8;
                     memcpy(d + j, &v, 4);
                 }
-                bplpt[p] = pt + 2u * (uint32_t)nw + (last ? (uint32_t)(int32_t)bplmod[p & 1] : 0u);
+                bplpt[p] = pt + 2u * (uint32_t)nw + (last ? (uint32_t)dma_bplmod(p) : 0u);
             }
             atomic_store_explicit(&ws_head, hd + (uint32_t)(np * nw), memory_order_release);
             return;
@@ -397,7 +409,7 @@ AMIGA_HOT static void dma_unit(int k) {
                 ws[hd++ & (WS_SIZE - 1)] = U16BE(cr + ((bplpt[p] + 0x2000u + 2u * (uint32_t)j) & cm));
     atomic_store_explicit(&ws_head, hd, memory_order_release);
     if (k == dma_st.nunits - 1)
-        for (int p = 0; p < np; p++) bplpt[p] += (uint32_t)(int32_t)bplmod[p & 1];
+        for (int p = 0; p < np; p++) bplpt[p] += (uint32_t)dma_bplmod(p);
 }
 
 // Planes first, first + step, ... of a unit's words, at pf position pos (a
