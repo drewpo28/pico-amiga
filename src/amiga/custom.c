@@ -11,7 +11,8 @@ AMIGA_HOT static bool display_reg(uint32_t reg) {
            (reg >= R_BPL1PTH && reg < R_BPL1PTH + (A.aga ? 32 : 24)) ||
            (reg >= R_BPLCON0 && reg <= R_BPL2MOD) ||
            (reg >= R_SPR0PTH && reg < R_COLOR00 + 64) ||
-           (reg == R_DIWHIGH && A.ecs) || ((reg == R_BPLCON4 || reg == R_FMODE) && A.aga);
+           (reg == R_DIWHIGH && A.ecs) || ((reg == R_BPLCON4 || reg == R_FMODE) && A.aga) ||
+           ((reg == R_BPL1DAT + 8 || reg == R_BPL1DAT + 10) && !A.aga);   // HAM7's planes 5, 6 (denise.c)
 }
 
 AMIGA_HOT uint16_t custom_read(uint32_t reg) {

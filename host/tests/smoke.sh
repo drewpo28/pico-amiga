@@ -135,6 +135,27 @@ px = [tuple(row[3 * x:3 * x + 3]) for x in (20, 100, 360, 600, 700)]
 sys.exit(0 if px == [(0, 0, 0xFF), (0xFF, 0, 0xFF), (0xFF, 0, 0xFF), (0xFF, 0, 0xFF), (0, 0, 0xFF)] else 1)
 PY
 
+# 5d. OCS HAM7 (make_ham7_adf.py, issue #3): BPU 7 in lowres fetches four
+#     planes, planes 5 and 6 are BPL5DAT / BPL6DAT - white inside, black around
+#     (six planes fetched: green; the data registers dropped: red).
+python3 host/tests/make_ham7_adf.py "$OUT/ham7.adf"
+$BIN --rom "$ROMS/aros-rom.bin" --ext "$ROMS/aros-ext.bin" --slow --adf "$OUT/ham7.adf" \
+     --frames 600 --shot 600:"$OUT/ham7.png" > "$OUT/ham7.log" 2>&1
+python3 - "$OUT/ham7.png" <<'PY' && echo "PASS ocs ham7" || { echo "FAIL ocs ham7"; fail=1; }
+import sys, struct, zlib
+d = open(sys.argv[1], 'rb').read()
+w, h = struct.unpack('>II', d[16:24])
+raw, p = b'', 8
+while p < len(d):
+    n, t = struct.unpack('>I4s', d[p:p + 8])
+    if t == b'IDAT': raw += d[p + 8:p + 8 + n]
+    p += 12 + n
+raw = zlib.decompress(raw)
+row = raw[300 * (1 + 3 * w) + 1:][:3 * w]              # output line 300, filter 0
+px = [tuple(row[3 * x:3 * x + 3]) for x in (20, 100, 101, 102, 103, 360, 600, 700)]
+sys.exit(0 if px == [(0, 0, 0)] + [(0xFF, 0xFF, 0xFF)] * 6 + [(0, 0, 0)] else 1)
+PY
+
 # 6. A600 (Gayle, make_gayle_adf.py): its ID $D0, the empty IDE port, no CIA
 #    mirror at $A00000; the A500+ has none of them.  And a snapshot round trip
 #    on the A600 (the GAYL block, MACH's Gayle).

@@ -148,6 +148,13 @@
 - **Musashi samples interrupts only on entry to m68k_execute()** (and on SR
   writes): `amiga_update_ipl()` calls m68k_end_timeslice() when the level rises
   inside the CPU, otherwise an interrupt would wait for the end of the slice.
+- **HAM7: BPU = 7 in lowres on OCS / ECS** (denise.c HAM7, fetch_planes, issue
+  #3): Agnus fetches four planes, Denise shows six - planes 5 and 6 are
+  BPL5DAT / BPL6DAT as last written (display registers on OCS / ECS: custom.c,
+  a_apply), no DMA reloads them.  planes() is what Denise shows, fetch_planes()
+  what Agnus reads (the DMA side, the fetch stage, the copper's slots).  Desire's
+  Inside the Machine writes $7777 / $CCCC there: "modify R, G, B, B" every four
+  pixels, a chunky HAM picture from four planes.
 - **HAM in lowres has its own loop** (denise.c ham_plain, 2026-11-10): the
   colour in a register, the pixel straight into the DIRECT row, for the
   columns no sprite covers; the general loop (output_ham_px: hires, under
