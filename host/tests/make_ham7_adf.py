@@ -9,7 +9,12 @@ Right: planes 1-4 are 1s (the data $F) and planes 6 / 5 give, every four pixels,
 "modify red, green, blue, blue": white ($FFF) inside, the black border around.
 Six planes fetched (planes 5, 6 from the 1s) would be "modify green" only:
 $0F0.  The data registers dropped, the value 15: COLOR15, $F00.  smoke.sh
-checks it."""
+checks it.
+
+On line $A0 the copper writes BPLCON1 (unchanged) in the middle of the
+window: the line is drawn in two ranges, and the second, which ends in the
+right border, must carry the HAM colour on (it began again from black once:
+the render thread's steps split every line so)."""
 import struct, sys
 
 code = bytearray()
@@ -44,6 +49,7 @@ cop(0x01007A00,                        # BPLCON0: BPU 7 (lowres), HAM, COLOR
     0x00920038, 0x009400D0,            # DDF lowres
     0x01800000, 0x019E0F00,            # COLOR00 = black, COLOR15 = $F00
     0x01187777, 0x011ACCCC,            # BPL5DAT, BPL6DAT
+    0xA071FFFE, 0x01020000,            # line $A0, mid-window: BPLCON1 = 0 (no change)
     0xFFFFFFFE)
 move_l_abs(0x50000, 0xDFF080)          # COP1LC
 w(0x33C0); l(0xDFF088)                 # COPJMP1

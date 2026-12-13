@@ -1038,9 +1038,17 @@ AMIGA_HOT static void output(int x0, int x1) {
         w1 = x1 < hstop ? x1 : hstop;
         if (w1 < w0) w1 = w0;
     }
-    if (w0 > x0 || w1 < x1) ham_in = false;
+    // HAM starts from COLOR00 at the window's left edge: the state is dropped
+    // where the range has border before the window, and after the window where
+    // it has border after it - not before drawing the window part of a range
+    // that ends in the right border: the render thread's 32-colour-clock steps
+    // (or a write mid-line) made the line's last range start inside the window,
+    // and its first pixels began again from black (a blue pixel at the
+    // right edge of a white HAM picture, with --render-thread only).
+    if (w0 > x0) ham_in = false;
     if (w1 > w0) sprites_to(w0, w1);                       // the sprites of these columns (sprite_mix)
     if (ham && w1 > w0) output_ham(w0, w1, hires);
+    if (w1 < x1) ham_in = false;
     if (!fbrow) return;
 
     // Clip to the framebuffer and write border + window.

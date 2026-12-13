@@ -155,6 +155,13 @@
   what Agnus reads (the DMA side, the fetch stage, the copper's slots).  Desire's
   Inside the Machine writes $7777 / $CCCC there: "modify R, G, B, B" every four
   pixels, a chunky HAM picture from four planes.
+- **HAM's colour carries over the ranges a line is drawn in** (denise.c
+  output): it starts from COLOR00 where a range has border before the window,
+  and is dropped after the window - never before drawing the window part of a
+  range that ends in the right border.  It was: a write mid-line (sync), or any
+  line under the render thread's 32-colour-clock steps, began the line's last
+  range from black (a blue pixel at the right of a white HAM7 picture; the
+  render thread's screens differed from the sync ones).
 - **HAM in lowres has its own loop** (denise.c ham_plain, 2026-11-10): the
   colour in a register, the pixel straight into the DIRECT row, for the
   columns no sprite covers; the general loop (output_ham_px: hires, under
