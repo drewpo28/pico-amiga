@@ -54,6 +54,13 @@ $BIN --rom "$ROMS/aros-rom.bin" --ext "$ROMS/aros-ext.bin" --slow --cpu020 --adf
      --frames 900 > "$OUT/trace020.log" 2>&1
 check "trace on the 68EC020" "TRACE PG" "$OUT/trace020.log"
 
+# 3o. A branch to an odd address on the 68000: an address error inside the
+#     branch, no trace, the 7-word frame Super Cars' loader reads (issue #1).
+python3 host/tests/make_oddpc_adf.py "$OUT/oddpc.adf"
+$BIN --rom "$ROMS/aros-rom.bin" --ext "$ROMS/aros-ext.bin" --slow --adf "$OUT/oddpc.adf" \
+     --frames 900 > "$OUT/oddpc.log" 2>&1
+check "odd pc address error on the 68000" "ODDPC CA" "$OUT/oddpc.log"
+
 # 3b. Snapshots: saved mid-boot (disk DMA running), loaded, the same picture 500
 #     frames on as without the round trip.
 $BIN --rom "$ROMS/aros-rom.bin" --ext "$ROMS/aros-ext.bin" --slow --adf "$OUT/boot.adf" \

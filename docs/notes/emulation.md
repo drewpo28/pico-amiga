@@ -224,6 +224,14 @@
 - **Musashi's trace emulation must stay on** (`M68K_EMULATE_TRACE`): trace-vector
   decoders decrypt code one instruction at a time from the Trace exception. With it
   off, Cannon Fodder's disk 2 code spun forever with SR.T set (black screen).
+- **A branch, jump or return to an odd address is an address error** (m68krun.h
+  m68ki_exception_odd_pc, issue #1): the 68000's 7-word frame (the odd target,
+  the opcode, the instruction's address + 2), no trace for that instruction.
+  The jumps send an odd PC the long way (m68ki_set_pc / m68ki_pc_check: one
+  `orr` each; m68kf_pc_far ends the loop), m68ki_run looks at the PC once a
+  call; odd data accesses are still not checked.  Super Cars' trace decoder
+  branches to an odd address on purpose and goes on from the stacked PC;
+  without it the CPU ran into garbage (Guru #0000000B).
 - **Display writes render first, then apply**: `denise_write()` queues the
   write with its hpos and the consumer renders up to it before storing.
   Anything that changes what is on screen must go through it (CPU and copper
