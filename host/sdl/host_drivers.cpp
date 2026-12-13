@@ -63,6 +63,9 @@ extern "C" bool frank_clocks_apply(unsigned, unsigned, unsigned, int) { return t
 extern "C" unsigned frank_psram_cs(void) { return 47; }
 extern "C" size_t frank_psram_init_cs(unsigned, unsigned) { return HOST_PSRAM_SIZE; }
 extern "C" size_t frank_psram_size(void) { return HOST_PSRAM_SIZE; }
+extern "C" size_t frank_psram_probe(unsigned) { return HOST_PSRAM_SIZE; }
+// Only asked after a failed probe, which never happens here: no candidate answered.
+extern "C" int frank_psram_answered_cs(uint8_t *, uint8_t *) { return -1; }
 extern "C" void frank_init(const char *, const char *) {}
 extern "C" void frank_boot_ok(void) {}
 extern "C" void frank_watchdog_stop(void) {}
