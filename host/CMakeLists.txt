@@ -98,7 +98,7 @@ if(SDL2_FOUND)
         ${SDL_DIR}/include ${SDL_DIR} ${CMAKE_BINARY_DIR}/gen
         ${ROOT}/src/pico ${ROOT}/src/pico/ui ${ROOT}/src/pico/drivers ${ROOT}/src/pico/drivers/input
         ${ROOT}/external ${ROOT}/external/fatfs
-        ${ROOT}/external/frank-sdk/platform/include   # frank/platform.h: the stand-ins are host_drivers.cpp's
+        ${ROOT}/external/murr/platform/include   # frank/platform.h: the stand-ins are host_drivers.cpp's
         ${SDL2_INCLUDE_DIRS})
     target_compile_definitions(pico-amiga PRIVATE FRANK_HOST=1)
     # -ffunction-sections / --gc-sections as in the firmware link: pico-speccy's

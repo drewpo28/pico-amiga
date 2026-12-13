@@ -57,7 +57,7 @@ extern "C" uint32_t board_free_heap(void) { return 0; }
 
 void __wfi(void) { std::this_thread::sleep_for(std::chrono::milliseconds(1)); }
 
-// ---- frank-sdk's platform (frank/platform.h): host_main.cpp maps the PSRAM window
+// ---- MURR's platform (frank/platform.h): host_main.cpp maps the PSRAM window
 // at FRANK_PSRAM_BASE; the clocks, the boot guard and the watchdog are nothing here.
 extern "C" bool frank_clocks_apply(unsigned, unsigned, unsigned, int) { return true; }
 extern "C" unsigned frank_psram_cs(void) { return 47; }

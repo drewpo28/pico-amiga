@@ -19,7 +19,7 @@ endif()
 # Boards: cmake/boards.cmake.
 cmake_minimum_required(VERSION 3.13)
 
-include(cmake/boards.cmake)          # before the SDK: it picks the board (frank-sdk's PICO_BOARD)
+include(cmake/boards.cmake)          # before the SDK: it picks the board (MURR's PICO_BOARD)
 # 16 MB of flash on every board: the built-in ROMs (cmake/roms.cmake) live there.
 set(PICO_FLASH_SIZE_BYTES "16 * 1024 * 1024")
 # TinyUSB 0.21 (pico-speccy's copy): its host stack and xinput_host.c are what the
@@ -30,12 +30,12 @@ project(pico_amiga C CXX ASM)
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_CXX_STANDARD 17)
 pico_sdk_init()
-# frank-sdk (external/frank-sdk, docs/frank-sdk/): the platform and the video
+# MURR (external/murr, docs/murr/): the platform and the video
 # driver.  frank_firmware() below links the platform, sets its linker script and
 # names the image; its libraries are INTERFACE ones, built into this target with
 # its definitions (FRANK_CORE1_STACK below).
 #
-# HDMI through frank-sdk's video driver (docs/frank-sdk/video-v2.md): its line
+# HDMI through MURR's video driver (docs/murr/video-v2.md): its line
 # builder and HDMI audio ring in place of video_hstx.c / video_pio.c and
 # hdmi_audio.c (src/pico/video_frank.c).  On the HSTX boards it is the SDK's HSTX
 # scanout (MURM2 is the bench: m2p2); on the PIO boards (MURM, PICO_DV, ZERO2) the
@@ -43,16 +43,16 @@ pico_sdk_init()
 # core 1's loop in main.c), its entry window first in RAM (src/pico/ld).  The HDMI
 # pins (PICO_PC's red / green pair swap included) are the SDK board header's.
 # -DVIDEO_FRANK=OFF builds video_hstx.c / video_pio.c for an A/B.
-option(VIDEO_FRANK "HDMI through frank-sdk's video driver (HSTX, or the LUT on PIO pins)" ON)
+option(VIDEO_FRANK "HDMI through MURR's video driver (HSTX, or the LUT on PIO pins)" ON)
 # -DVIDEO_LUT=ON: the LUT back-end on an HSTX board (the same pins through the
 # PIO): a bench A/B of the PIO boards' scanout on MURM2, nothing a release takes.
-option(VIDEO_LUT "frank-sdk's LUT HDMI on an HSTX board (a bench A/B)" OFF)
+option(VIDEO_LUT "MURR's LUT HDMI on an HSTX board (a bench A/B)" OFF)
 if(VIDEO_FRANK AND VIDEO_LUT AND VIDEO STREQUAL "HSTX")
     set(VIDEO PIO)
     message(STATUS "pico-amiga: VIDEO_LUT: the LUT back-end on the HSTX pins")
 endif()
 if(VIDEO_FRANK AND VIDEO STREQUAL "PIO")
-    set(FRANK_HDMI_BACKEND lut CACHE STRING "frank-sdk HDMI back-end (pico-amiga: the LUT on PIO pins)" FORCE)
+    set(FRANK_HDMI_BACKEND lut CACHE STRING "MURR HDMI back-end (pico-amiga: the LUT on PIO pins)" FORCE)
     # The LUT at video_pio.c's size (PICO_DV's heap is the floor, check-release.sh):
     # 4 pages of the 720-pixel picture (two lines of lead, as video_pio.c had), the
     # kernels for our lines only (PAL8 / PAL4 at x1, RGB444 at x2), and the audio
@@ -67,7 +67,7 @@ if(VIDEO_FRANK AND VIDEO STREQUAL "PIO")
     # machines are available" at hdmi_start, seen over SWD 2026-12-11).
     add_compile_definitions(FRANK_PIO_VIDEO=0)
 endif()
-add_subdirectory(${FRANK_SDK_SUBMODULE} frank-sdk)
+add_subdirectory(${MURR_SUBMODULE} murr)
 
 set(PORT_VERSION "0.1.1")
 set(ROOT ${CMAKE_CURRENT_LIST_DIR})
@@ -158,7 +158,7 @@ target_include_directories(pico-amiga PRIVATE src/pico src/pico/ui src/pico/driv
     src/pico/drivers/usbhost src/pico/drivers/input external)
 target_compile_definitions(pico-amiga PRIVATE ${BOARD_DEFS}
     CPU_MHZ=${CPU_MHZ} PORT_VERSION="${PORT_VERSION}" CONFIG_BOARD_TAG="${BOARD_TAG}"
-    # frank-sdk's platform, built into this target: the SDK board header's clock
+    # MURR's platform, built into this target: the SDK board header's clock
     # macro is our default (the card's setting runs; FRANK_RUNTIME_BOARD), core 1's
     # stack the 4 KB the scanout and the renderer were measured on (16 by default)
     # in SCRATCH_Y (a bank nothing else uses; core 0's is the SDK's region at the
@@ -198,7 +198,7 @@ target_link_libraries(pico-amiga
     hardware_adc hardware_flash hardware_exception
     tinyusb_host
 )
-# frank-sdk: the platform (frank_platform), no stdio (FRANK_CONSOLE none), the
+# MURR: the platform (frank_platform), no stdio (FRANK_CONSOLE none), the
 # linker script with an 8 KB main stack (ours was 4 KB in SCRATCH_Y spilling into
 # SCRATCH_X; core 1's 4 KB is FRANK_CORE1_STACK above) and our two fragments
 # (src/pico/ld: the PIO HDMI's entry window first in RAM, Musashi's handler overlay

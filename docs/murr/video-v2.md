@@ -1,4 +1,4 @@
-# frank-sdk video, extended: the plan
+# MURR video, extended: the plan
 
 Status: **in work on branch `video-v2` (2026-12-10).** Done: the four pre-branch items
 (the `#ifndef` guards, DV as a target with its PSRAM on GPIO47 and no VGA, I2S on
@@ -125,7 +125,7 @@ on a board (phase 8); the 630 MHz twins
 every HSTX board. The text below is the proposal as
 written; where the code deviates it says so in `frank/video.h` (the window in output
 pixels with the line's own `xscale`, no `xscale2`).
-Written from a reading of frank-sdk at 934e6f8 (2026-12-10, version.txt 0.1.0, no tags
+Written from a reading of MURR at 934e6f8 (2026-12-10, version.txt 0.1.0, no tags
 yet), frank-apple release_2_00, pico-amiga 16629c5 and pico-speccy 712a87f5. The first
 revision checked it against both projects' mode tables (`video_modes.c`,
 `video_mode_table.h`, `Config.h`, `VIDEO::Reset`, `vga_timing_test.c`): the 630 MHz set
@@ -133,22 +133,22 @@ and the VGA twins at 540 / 630 went into the table, the places where the two pro
 numbers differ are named, VGA PWM on PIO and the TV / SOFTTV / TFT displays are in. The
 second revision dropped versioning altogether: **the existing `frank/video.h` is extended
 in place**, under its own `frank_video_*` names, in one code path, on a branch of
-frank-sdk. The third checked every claim about frank-sdk against the repository itself
+MURR. The third checked every claim about MURR against the repository itself
 (`frank/video.h`, `frank_video.c`, the five backends, `CMakeLists.txt`, `boards/*.yaml`,
 `ld/memmap_frank.ld`, `docs/licence-audit.md`, `docs/provenance.md`, `docs/gotchas/`):
 the CMake names, the boards per backend, the audio rate, the licence position, the
 composite driver's lineage and the Z0 note are now as the SDK has them. Nothing in it has
-been built or run against frank-sdk. Laid out like frank-sdk's `docs/migrations/*.md`,
+been built or run against MURR. Laid out like MURR's `docs/migrations/*.md`,
 so it can move there as it is.
 
 ## Why
 
 pico-amiga and pico-speccy are emulators of 50 Hz PAL machines. They run on the same
 boards as the FRANK fleet (M1, M2, PC, Z0, plus the Pico DV and the W modules) and want
-to move onto frank-sdk. frank-apple 2.00 moved its whole video onto `frank/video.h`.
+to move onto MURR. frank-apple 2.00 moved its whole video onto `frank/video.h`.
 These two cannot do that yet, because the API stops short of what they draw:
 
-| | frank-sdk `frank/video.h` today | pico-amiga | pico-speccy |
+| | MURR `frank/video.h` today | pico-amiga | pico-speccy |
 |---|---|---|---|
 | Output modes | 640x480@60 everywhere (320x240 doubled, or 640x480); HSTX also 800x600@72 | 640x480@60, 720x480@60, **720x576@50**, 800x600@50 / @60 | the same, plus Pentagon 48.83 Hz, 75 and 90 Hz (378 MHz), big modes 1024x768 / 800x600 x3 / 1280x720 / 1440x576 / 1440x480 at x1.5–x4, 16:9; composite PAL / NTSC and a 320x240 TFT on their boards |
 | Pixels | 8-bit index, one 256-entry palette a frame | 12-bit 0x0RGB direct, or an index into **the line's own palette**, or 4-bit pairs (interlace) | 8-bit with a per-line palette (`lpal`), 640-wide rows (DS80, GMX) |
@@ -160,7 +160,7 @@ These two cannot do that yet, because the API stops short of what they draw:
 
 Today each project carries its own scanouts: `src/pico/video_{hstx,pio,vga}.c`,
 `tmds_*.h` and `hdmi_audio.c` in pico-amiga, and `src/drivers/{hdmi,vga-nextgen,tv,
-tv-software,st7789}` in pico-speccy. This plan moves that work into frank-sdk, where any
+tv-software,st7789}` in pico-speccy. This plan moves that work into MURR, where any
 PAL emulator (BK, NES PAL, Speccy) and any firmware that wants 50 Hz or more than 256
 colours can use it.
 
@@ -201,7 +201,7 @@ colours can use it.
   `video.hdmi.backend` from its yaml, `hstx` is refused on a board whose HDMI pins are out
   of HSTX's reach, and `lut` gets the same guard as `pio`. A backend that cannot take a
   line format refuses the call with a return value, it does not silently reduce.
-- **Where it is written:** on a branch of frank-sdk, with pico-amiga's submodule pointed
+- **Where it is written:** on a branch of MURR, with pico-amiga's submodule pointed
   at the branch and pico-amiga as the first consumer. One copy of the code from the
   first commit; pico-speccy does not grow one of its own meanwhile.
 - **The SDK version:** `version.txt` says 0.1.0 and there is no tag yet; the merge is
@@ -420,7 +420,7 @@ What each mode shows of the source:
 | 15 | 1280x720@60 | 320 x 240 -> 960 x 720 | x3 | HSTX | 60.00 | clk_sys 378 only |
 | 16 | 1440x480@60 | 360 x 240 -> 1080 x 480 | x3 across, x2 down | HSTX, PIO | 59.93 / 59.94 | CEA VIC 15 at 540 |
 | 17 | 800x600@60 | 360 x 288 -> 720 x 576 | x2 | HSTX, PIO | 60.0 | pico-amiga's; framed |
-| 18 | 800x600@72 | 320 x 240 -> 640 x 480 | x2 | HSTX | 72 | frank-sdk's (frank-react) |
+| 18 | 800x600@72 | 320 x 240 -> 640 x 480 | x2 | HSTX | 72 | MURR's (frank-react) |
 | - | TV PAL / NTSC | 360 x 288 (PAL) / 320 x 240 (NTSC) | x1 | SOFTTV, TV | 50 / 60 | 625 or 624 / 525 or 524 lines, 4.43 / 3.58 MHz carrier (pico-speccy `tv_out_mode_t`) |
 | - | TFT 320x240 | 320 x 240 | x1 | TFT | the push rate | ST7789 / ILI9341 over PIO SPI; no border |
 
@@ -527,7 +527,7 @@ Notes on the rows:
 | 17 | 378 | HSTX, PIO | 37.8 MHz | 1008 x 625 | 60.0 Hz |
 | 17 | 504 | PIO | 33.6 MHz | 896 x 625 | 60.0 Hz |
 | 17 | 540 | HSTX (/ 3, clean on m2p2), PIO | 36 MHz | 960 x 625 | 60.0 Hz |
-| 18 | 252, 504 | HSTX | 50.4 MHz | 1040 x 666 | 72 Hz (frank-sdk's, frank-react) |
+| 18 | 252, 504 | HSTX | 50.4 MHz | 1040 x 666 | 72 Hz (MURR's, frank-react) |
 
 No big mode and no 75 / 90 Hz set at 630 (pico-speccy offers none there either).
 
@@ -588,12 +588,12 @@ What was learnt on the hardware and goes into the code as rules:
 | **VGA PIO** (`vga_pio/vga_pio.c`) | M1, M2, PC, DV (the yamls with `video.vga`; FZ and Z0 are HDMI only) | the mode table, the window, every line format, the colour modes (below, PWM included) | through the pair table, dithered | the line's palette through the pair table once a line, then a byte a pixel | the line IRQ, as now |
 | **VGA HSTX PWM** (new: `hstx/vga_hstx.c`, from pico-speccy `vga_hstx.c`, `vga_pwm.h`; `FRANK_VGA_BACKEND=hstx_pwm`) | M2, PC (VGA on GPIO 12-19) | the same templates and IRQ as VGA PIO, a 32-bit word a pixel: four PWM sub-samples | 13 or 29 levels a channel in each pixel, no pattern | the same | the line IRQ |
 | **VGA HSTX** (DispHSTX, `FRANK_VGA_BACKEND=hstx`, the default on M2 / PC: Nemecek's library, its own free-for-any-purpose licence, a unity build on `DMA_IRQ_2`) | M2, PC | none: `set_line_callback` returns false; CMake's refusal names `hstx_pwm` | | | |
-| **SOFTTV** (frank-sdk's `composite/tv-software.c` grown, `FRANK_VIDEO_OUT=composite` as today) | M2 (the one yaml with `video.composite`; M1 / PC / DV have the ladder and would add the key) | composite PAL / NTSC on the VGA pins (the 6-bit DAC, `CONV_DAC`, sync on base + 6), 624 / 625 / 524 / 525 lines, 4.43 / 3.58 MHz carrier; whole lines with the syncs in them as VGA PIO, 4 line buffers up to 1152 bytes; **clk_sys 504 only**, as `frank_video.c` enforces today (`docs/gotchas/composite-504-only.md`: the encoder takes most of core 1 at 378 and rows copied from PSRAM come late) | through a colour -> carrier table (two phases), its size measured in phase 5; if too big for SRAM, RGB444 lines are refused and the firmware sends the line's palette | the line's palette through the carrier table once a line, then a byte a pixel | the line IRQ |
+| **SOFTTV** (MURR's `composite/tv-software.c` grown, `FRANK_VIDEO_OUT=composite` as today) | M2 (the one yaml with `video.composite`; M1 / PC / DV have the ladder and would add the key) | composite PAL / NTSC on the VGA pins (the 6-bit DAC, `CONV_DAC`, sync on base + 6), 624 / 625 / 524 / 525 lines, 4.43 / 3.58 MHz carrier; whole lines with the syncs in them as VGA PIO, 4 line buffers up to 1152 bytes; **clk_sys 504 only**, as `frank_video.c` enforces today (`docs/gotchas/composite-504-only.md`: the encoder takes most of core 1 at 378 and rows copied from PSRAM come late) | through a colour -> carrier table (two phases), its size measured in phase 5; if too big for SRAM, RGB444 lines are refused and the firmware sends the line's palette | the line's palette through the carrier table once a line, then a byte a pixel | the line IRQ |
 | **TV** (new: `pio/tv.c`, from pico-speccy `tv.c`; `FRANK_VIDEO_OUT=tv`) | the TV boards (`TV_BASE_PIN` 6) | composite PAL / NTSC by PIO and a palette-conversion DMA (`conv_color`, 128 words in scratch_x, 4 channels), 320 x 240 | ✗: the DMA converts 256 colours a frame | frame PAL8, as `hdmi_pio`; `set_line_callback` returns false | DMA, as now |
 | **TFT** (new: `tft/st7789.c`, from pico-speccy `st7789.c`; `FRANK_VIDEO_OUT=tft`) | ST7789 / ILI9341 over PIO SPI + DMA | a frame push, not a scan: `frank_video_pump()` on the video core calls the line callback a row at a time, converts to RGB565 / BGR565 and DMAs the row into the panel (pico-speccy's `refresh_lcd()` from the main loop today); `frank_video_lines()` counts pushed rows; backlight PWM, MADCTL flags, inversion | shifted to 565 (XRGB8888 too: the panel is 565) | through the line's palette to 565 | the pump |
 | **murm** (`murm/hdmi_murm.c`, murm386's plain DVI, `FRANK_HDMI_BACKEND=murm`) | AF, OL, TW keep a PIO for it beside HSTX | as `hdmi_pio`: fed by the built-in PAL8 callback, 320x240 only, no islands and no `frank_hdmi_audio_*`; `set_line_callback` returns false | ✗ | frame PAL8 | as now |
 
-**The two composite drivers are not rivals.** frank-sdk's existing composite is the
+**The two composite drivers are not rivals.** MURR's existing composite is the
 Murmulator software encoder: `composite/tv-software.c` is frank-test's `drivers/tv`
 (murmnes / frank-msx lineage, `docs/provenance.md`), built through `composite_tv.c` with
 its symbols renamed `tv_*`, a clkdiv fix (the original wrote SM0's register whatever the
@@ -659,7 +659,7 @@ palette; pico-amiga extends it to one palette per line.
   inside hsync, black slots either side of a narrower picture. pico-amiga's `tmds_test`
   lays out every mode at every clock from the table, decodes all 4096 colours as a
   receiver does, and checks the lookup lines word for word against the CPU encoder. It
-  moves to frank-sdk's host tests with the backend.
+  moves to MURR's host tests with the backend.
 - **The VGA scanout borrows the window when HDMI is not running** (`hdmi_spare()`): the
   probe picks one scanout per boot, and VGA's 22 KB of pair LUT and templates fit in the
   idle window.
@@ -668,7 +668,7 @@ palette; pico-amiga extends it to one palette per line.
   - with LUT, in Roots' 8-plane hires parts, `tl_active` takes 21% of core 1.
 
   The backend has to keep that.
-- **Rule, already in frank-sdk's video.h for PIO:** no DMA reads from PSRAM while it runs
+- **Rule, already in MURR's video.h for PIO:** no DMA reads from PSRAM while it runs
   (the video channel starves and HDMI drops: pico-amiga tried a per-line bitplane
   prefetch, and hires screens lost the picture). Rows are in SRAM.
 
@@ -677,7 +677,7 @@ palette; pico-amiga extends it to one palette per line.
 Three generations of the same converter design exist, and the question is which one a
 PIO board (DV, M1, Z0) gets when a firmware does not say.
 
-| | frank-sdk `hdmi_pio` (murmsnes lineage, as frank-nes `drivers/hdmi_pio`) | pico-speccy `hdmi.c` | pico-amiga `video_pio.c` + `tmds_lut.h` (the LUT backend) |
+| | MURR `hdmi_pio` (murmsnes lineage, as frank-nes `drivers/hdmi_pio`) | pico-speccy `hdmi.c` | pico-amiga `video_pio.c` + `tmds_lut.h` (the LUT backend) |
 |---|---|---|---|
 | Colours | 256 a frame: `palette[256]` -> `conv_color[1224]` words (4.9 KB, 4 KB-aligned), one 64-bit TMDS pair per index | a **pool of 184 slots** (240 on the expander build) shared by the 16 ZX colours, ULA+, TS-Conf 256c banks (`ts256`), Gigascreen blends, the UI block; a row may add `LPAL_K` = 4 entries (`hdmi_lpal_enable`, DS80 port #7E mid-frame) | **4096 direct**, or a palette of up to 64 a line (`pal`), any number of lines: 5 pages x 384 entries + 193 fixed, `map[4096]` colour -> entry |
 | Pairs (two different colours in one slot) | none: a slot is one colour doubled | DS80 / GMX / Timex pairs from a 250-pair table (`init_profi_pair_lookup`), balanced for capture cards (`hdmi_snap`) | `tab_mix` [3][16][16]: any pair of two RGB444 colours, DC-balanced within 4 levels |
@@ -724,7 +724,7 @@ more sets the knobs; a board that cannot afford more keeps them off in its yaml.
 
 ### VGA, in short
 
-All three VGA scanouts are one design, Murmulator's vga-nextgen: frank-sdk's
+All three VGA scanouts are one design, Murmulator's vga-nextgen: MURR's
 `vga_pio/vga_pio.c` (rewritten from it), pico-amiga's `src/pico/video_vga.c` (after
 pico-speccy's) and pico-speccy's `drivers/vga-nextgen/vga.c`.
 
@@ -736,11 +736,11 @@ pico-speccy's) and pico-speccy's `drivers/vga-nextgen/vga.c`.
 - **Two DMA channels.** The data channel streams a template and chains to a control
   channel, which loads the next template's address. The control channel raises one
   interrupt a line, and that interrupt renders the line after next into the template
-  that is not on the wire, so the interrupt has a whole line to do it. frank-sdk chose
+  that is not on the wire, so the interrupt has a whole line to do it. MURR chose
   this design over its HSTX VGA, where the interrupt had about 280 ns and monitors did
   not lock (FRANK PGA).
 
-So the VGA here is frank-sdk's `vga_pio.c` grown, not a new driver. What it has today:
+So the VGA here is MURR's `vga_pio.c` grown, not a new driver. What it has today:
 640x480@60 at 25.2 MHz with 800-byte lines, a 320-pixel row doubled through a frame
 palette of two neighbouring ladder levels, or a 640 hires row at the nearest of the 64
 colours, plus stall and IRQ-time counters. It gains what the two projects have.
@@ -832,7 +832,7 @@ colours, plus stall and IRQ-time counters. It gains what the two projects have.
   Both read the SDK's mode table instead of pico-speccy's.
 - **Monitors.** After PWM is turned on, the monitor's Auto Adjust has to be pressed
   (pico-speccy, 2026-09-23). Some monitors report PAL 720x576@50 as 640x480@50.
-- **Licence.** frank-sdk's `vga_pio.c` carries `GPL-2.0-or-later (after vga-nextgen,
+- **Licence.** MURR's `vga_pio.c` carries `GPL-2.0-or-later (after vga-nextgen,
   GPL-2.0)` in its header, while `docs/licence-audit.md` lists VGA as "pico-286
   vga-nextgen (xrip), MIT, MIT OK". The two disagree inside the SDK; phase 0 settles
   which is right before the VGA backend grows, because pico-speccy's and pico-amiga's
@@ -901,7 +901,7 @@ Leaving the project: `video_hstx.c`, `video_pio.c`, `video_vga.c`, `tmds_lut.h`,
 
 **pico-speccy:**
 
-| Today | On frank-sdk |
+| Today | On MURR |
 |---|---|
 | `graphics_set_buffer` / `graphics_set_offset` | its line callback over the buffer, and the window |
 | `graphics_set_bgcolor` | `window.border` |
@@ -947,19 +947,19 @@ existing firmwares.
 
 ## Phases
 
-One branch of frank-sdk; pico-amiga's submodule points at it from phase 1 and is the
+One branch of MURR; pico-amiga's submodule points at it from phase 1 and is the
 first consumer. Each phase is a commit series with the acceptance below; the branch
 merges after phase 6 and gets its tag.
 
 | # | What | Acceptance |
 |---|---|---|
-| 0 | Licence and provenance, on top of `docs/licence-audit.md` (2026-11-26: the author owns the pico-nes / pico-speccy / frank-msx lineage, all of it MIT in frank-sdk): what is new here is `tmds_pair.h`, `hdmi_audio.c` and the mode tables (pico-amiga's own, GPL-3 there), `tv.c` / `st7789.c` (pico-speccy's, so covered if they are his), and the `vga_pio.c` header against the audit's row; the headers that still say GPL (`hdmi_pio.c` GPL-3, `vga_pio.c` GPL-2+) brought in line with the audit | a row per file in the audit; nothing copied without one |
+| 0 | Licence and provenance, on top of `docs/licence-audit.md` (2026-11-26: the author owns the pico-nes / pico-speccy / frank-msx lineage, all of it MIT in MURR): what is new here is `tmds_pair.h`, `hdmi_audio.c` and the mode tables (pico-amiga's own, GPL-3 there), `tv.c` / `st7789.c` (pico-speccy's, so covered if they are his), and the `vga_pio.c` header against the audit's row; the headers that still say GPL (`hdmi_pio.c` GPL-3, `vga_pio.c` GPL-2+) brought in line with the audit | a row per file in the audit; nothing copied without one |
 | 1 | **The vertical slice:** the line builder under the existing calls, `frank_timing_t`, the catalogue with its first three modes (640x480@60, 800x600@72, 720x576@50) on HSTX, RGB444 + PAL8 lines, the window, borders, audio islands at 48 kHz, `frank_video_lines()`; `set_mode(w, h)` and `set_row_callback` reimplemented on it; pico-amiga's `video_hstx.c` replaced by it | **every existing example gives the same captured frame on every HSTX board it builds for** (the bench's capture card through frank-dev); pico-amiga's `--shot` frames as 16629c5 from the host build; lines/s per mode; PERF no worse |
 | 2 | The whole catalogue (standard set with the 540 / 630 twins, big modes, `fit_frame`, VIC / aspect, the / 3 rows marked) + the host test; HSTX PAL4 / RGB555, 378 and 540 MHz | a test card in every mode and format on M2, PC, NA; the sink's mode report (capture card's info) shows the VIC and aspect; a Pentagon fit runs 48.83 Hz measured from `frank_video_lines()`; the bench's verdict on clk_hstx / 3 written into the table |
-| 3 | PIO LUT backend + linker window + `frank_video_pump()` + colour snap + the size knobs (pages, direct, pairs) + `tmds_test` in the host tests; pico-amiga's `video_pio.c` replaced; `hdmi_pio` untouched beside it and still the default | DV, M1, Z0: every mode at every clock; **Z0 first**, as a go / no-go: frank-sdk records that pico-speccy's PIO HDMI never locked a sink on its GPIO 32-39 (`z0-hdmi-pio.md`), the LUT is of that lineage, and pico-amiga's ZERO2 build has not been reported on the board; `late` = 0 and stalls = 0 at 504 MHz in the test card; SRAM per `nm -S` documented at the full, the pico-speccy (5 pages, no direct, pairs) and the 1-page setting; Roots' core 1 time no worse; the existing examples' frames on `FRANK_HDMI_BACKEND=pio` unchanged |
+| 3 | PIO LUT backend + linker window + `frank_video_pump()` + colour snap + the size knobs (pages, direct, pairs) + `tmds_test` in the host tests; pico-amiga's `video_pio.c` replaced; `hdmi_pio` untouched beside it and still the default | DV, M1, Z0: every mode at every clock; **Z0 first**, as a go / no-go: MURR records that pico-speccy's PIO HDMI never locked a sink on its GPIO 32-39 (`z0-hdmi-pio.md`), the LUT is of that lineage, and pico-amiga's ZERO2 build has not been reported on the board; `late` = 0 and stalls = 0 at 504 MHz in the test card; SRAM per `nm -S` documented at the full, the pico-speccy (5 pages, no direct, pairs) and the 1-page setting; Roots' core 1 time no worse; the existing examples' frames on `FRANK_HDMI_BACKEND=pio` unchanged |
 | 4 | HDMI audio rate, ACR / InfoFrame per rate on both HDMI backends | a 1 kHz tone captured at 32 / 44.1 / 48 kHz on HSTX and LUT, no drop over 10 minutes (the capture card through frank-dev) |
 | 5 | VGA PIO grown (mode table, window, line formats, colour modes with PWM, big modes narrow, the legacy rows if kept), VGA HSTX PWM from pico-speccy, `FRANK_VIDEO_OUT=auto` + `frank_video_probe()`, `vga_timing_test` / `vga_pwm_test` in the host tests; the SDK's composite grown into SOFTTV with pico-speccy's deltas, the TV and TFT backends from pico-speccy's drivers; pico-amiga's `video_vga.c` replaced | M1, M2, PC, DV: the same image boots on a VGA monitor and on HDMI; every VGA mode locks at every clock; `late` = 0 with 720-wide PAL4 lines at 252 MHz; on M2 PWM shows no pattern and Dither (the bisect) matches VGA PIO; on m1p2 and DV PWM with the phase knob; a test card on a PAL TV over SOFTTV and TV, and on an ST7789 and an ILI9341 panel; the carrier table's size written down; the existing VGA example's frame unchanged |
-| 6 | **Merge and tag:** pico-amiga fully on the branch (its three scanouts, `tmds_*.h`, `hdmi_audio.c` gone), the branch into frank-sdk's main, `examples/video` extended with the new calls, the minor tag; pico-amiga's submodule on the tag | pico-amiga's `smoke.sh`, `--shot` frames and PERF unchanged against phase 5; every example on every board the frame of its base commit; frank-apple built on the tag shows the same frame on its boards |
+| 6 | **Merge and tag:** pico-amiga fully on the branch (its three scanouts, `tmds_*.h`, `hdmi_audio.c` gone), the branch into MURR's main, `examples/video` extended with the new calls, the minor tag; pico-amiga's submodule on the tag | pico-amiga's `smoke.sh`, `--shot` frames and PERF unchanged against phase 5; every example on every board the frame of its base commit; frank-apple built on the tag shows the same frame on its boards |
 | 7 | pico-speccy on it (DS80, lpal, the CRT grille, 75 / 90 Hz, 540 / 630, snap, drive, VGA PWM on PIO, the TV / TFT builds) | its timing test and the board checks in its notes; `--shot`-class screens unchanged where it has them |
 | 8 | Optional, later: the 1-page LUT measured at `hdmi_pio`'s size, `FRANK_HDMI_BACKEND` defaulting to `lut`, `hdmi_pio` retired; `__attribute__((deprecated))` on nothing unless something is really going; a semver major only if it is | every example on DV / M1 / Z0 the same frame on the 1-page LUT as on `hdmi_pio`, and no more SRAM per `nm -S` |
 
@@ -979,7 +979,7 @@ merges after phase 6 and gets its tag.
 - **IRQ code in flash.** Every function on the line path is `__not_in_flash_func`, and an
   inlined static helper must not land in flash (pico-amiga checks with
   `arm-none-eabi-nm`). frank-dev's ELF lint can check that the line path stays in RAM.
-- **Licences.** frank-sdk is MIT and its audit (2026-11-26) decided that everything of
+- **Licences.** MURR is MIT and its audit (2026-11-26) decided that everything of
   the author's lineage goes in as MIT, pico-speccy's included; third-party code keeps its
   own (pico_hdmi public domain, DispHSTX Nemecek's free-for-any-purpose text, FatFs,
   SDIO_RP2350). Two headers lag the audit (`hdmi_pio.c` GPL-3, `vga_pio.c` GPL-2+
@@ -987,7 +987,7 @@ merges after phase 6 and gets its tag.
   pico-amiga's own files (`tmds_pair.h`, `hdmi_audio.c`, the mode rows: GPL-3 in
   pico-amiga, the owner's to relicense) and where `tmds_pair.h`'s pair tables came from.
   Phase 0, before any copying.
-- **Z0.** The LUT backend descends from pico-speccy's PIO HDMI, which frank-sdk says
+- **Z0.** The LUT backend descends from pico-speccy's PIO HDMI, which MURR says
   never locked a sink on the PiZero's GPIO 32-39; `hdmi_pio` (frank-quake2's) does.
   Phase 3 tries Z0 first; if the LUT does not lock there, Z0 keeps `hdmi_pio` and
   pico-amiga's ZERO2 build stays on 256 colours a frame on that board.
@@ -1005,7 +1005,7 @@ merges after phase 6 and gets its tag.
 Decided in the revisions: no API version, the existing header and prefix extended in
 place with one code path; the mode ids are the SDK's own and each project maps its NVS
 byte; VGA PWM on PIO is in, as pico-speccy ships it; the TV, SOFTTV and TFT displays are
-backends, not "later"; the work happens on a frank-sdk branch with pico-amiga on it;
+backends, not "later"; the work happens on a MURR branch with pico-amiga on it;
 24-bit colour is a line format that HSTX and TFT take and the others refuse, chosen by
 the firmware per board (`frank_video_formats()`), not a build-wide depth; the HDMI
 backend on PIO boards stays `pio` by default until phase 8, the LUT is opt-in with size
@@ -1083,9 +1083,9 @@ Still open:
      the rule, pico-amiga's 800x600 at 540 moves to pico-speccy's 54 MHz 1728-px rows,
      and 378 on an HSTX board offers only what / 2 and / 1 can make (37.8 and 75.6
      MHz: the 75 / 90 Hz set and 720p), with the standard set at 378 taken off HSTX.
-3. (Closed.) The existing composite backend and pico-speccy's drivers: frank-sdk's
+3. (Closed.) The existing composite backend and pico-speccy's drivers: MURR's
    `composite/tv-software.c` and pico-speccy's `tv-software.c` are one driver (checked
-   against frank-sdk itself at 934e6f8: the same file, a few hundred diff lines, the
+   against MURR itself at 934e6f8: the same file, a few hundred diff lines, the
    deltas listed under Backends) and merge into SOFTTV, which keeps the SDK's name
    `FRANK_VIDEO_OUT=composite` and its 504 MHz rule; `tv.c` is a separate board's
    driver and is the TV backend.

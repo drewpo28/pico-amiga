@@ -1,13 +1,13 @@
 // pico-amiga firmware: an Amiga 500 / 500+ on an RP2350 with QSPI PSRAM.
 //
-//   core 0: the platform (frank-sdk: clocks, PSRAM, the heap, the boot guard;
-//           external/frank-sdk, docs/frank-sdk/drivers.md), SD, input (USB host,
+//   core 0: the platform (MURR: clocks, PSRAM, the heap, the boot guard;
+//           external/murr, docs/murr/drivers.md), SD, input (USB host,
 //           PS/2, NES pads), the emulator (src/amiga), audio (PWM, I2S or PCM5122)
-//   core 1: HDMI scanout (frank-sdk's HSTX driver through video_frank.c, or
+//   core 1: HDMI scanout (MURR's HSTX driver through video_frank.c, or
 //           video_pio.c on boards without HSTX pins), or VGA (video_vga.c) when a
 //           VGA ladder is on the display pins
 //
-// The boot: frank-sdk's constructor runs the boot guard (3 failed boots in a row
+// The boot: MURR's constructor runs the boot guard (3 failed boots in a row
 // enter BOOTSEL; a 16 s watchdog until frank_boot_ok()) and the SRAM heap, nothing
 // board-specific (FRANK_RUNTIME_BOARD: the clock, the flash and PSRAM speeds and
 // the core voltage are the card's settings, applied here), then main() below.
@@ -80,7 +80,7 @@ static amiga_row_t fb[AMIGA_FB_H];
 
 static FATFS fs;
 
-// ---- the platform's numbers, from the settings (frank-sdk applies them) -------------
+// ---- the platform's numbers, from the settings (MURR applies them) -------------
 // mV -> the SDK's step (the menu's list; anything else: 1.60 V, the tested one), as
 // the number frank_clocks_apply takes (the PC build's vreg enum is anonymous).
 static unsigned vreg_for(int mv) {
@@ -96,7 +96,7 @@ static unsigned vreg_for(int mv) {
 
 // The core voltage, clk_sys = `mhz` (252/378/504/540 are the menu's values; 252 if
 // it cannot be reached) and the flash at the fastest SCK = clk_sys / n under
-// `flash_mhz`, with the transition timing frank-sdk knows (platform/clocks.c).
+// `flash_mhz`, with the transition timing MURR knows (platform/clocks.c).
 // Returns the clock applied.
 static int clock_overclock(int mhz, int flash_mhz, int vreg_mv) {
     if (flash_mhz < 33 || flash_mhz > 166) flash_mhz = 66;
@@ -105,7 +105,7 @@ static int clock_overclock(int mhz, int flash_mhz, int vreg_mv) {
     // clk_peri (the UART, I2C and the SD card's SPI): the SDK leaves it at 150 MHz
     // at most (126 from 252 / 378 / 504); ours goes to 300 (252 at 504 and 252, 189
     // at 378), where the SPI's even dividers reach 42 / 47.25 MHz for a card in high
-    // speed (docs/frank-sdk/drivers.md: the SD item).  dbg_uart_reclock() and the SD
+    // speed (docs/murr/drivers.md: the SD item).  dbg_uart_reclock() and the SD
     // driver re-derive their rates from it.
     const uint32_t div = (sys + 300000000u - 1u) / 300000000u;
     clock_configure_int_divider(clk_peri, 0, CLOCKS_CLK_PERI_CTRL_AUXSRC_VALUE_CLK_SYS, sys, div);
@@ -117,7 +117,7 @@ static int clock_overclock(int mhz, int flash_mhz, int vreg_mv) {
 // read delay for it (its boards' tuned rxdelay) is not applied to a run-time board.
 #define PSRAM_QMI_SCK_HW_MAX_MHZ 135
 
-// Core 1: the scanout, and Denise's rendering (amiga_render_async).  frank-sdk's
+// Core 1: the scanout, and Denise's rendering (amiga_render_async).  MURR's
 // LUT HDMI (the PIO boards) builds its lines here, between the renderer's steps
 // (frank_video_pump: a line when the DMA is within three of the last built, else
 // nothing; a no-op on HSTX, whose line IRQ builds).  The old video_pio.c never
@@ -233,7 +233,7 @@ int main(void) {
     // PSRAM, the heap) into ours, its stall watcher on.  The PSRAM stays the
     // machine's (the layout above), not malloc's: no frank_heap_add_psram().
     frank_init("pico-amiga", PORT_VERSION);
-#ifndef VIDEO_FRANK                  // (frank-sdk's scanout claims its own: video_frank.c)
+#ifndef VIDEO_FRANK                  // (MURR's scanout claims its own: video_frank.c)
     dma_channel_claim(0);            // video_hstx.c / video_pio.c scanout ping-pong
     dma_channel_claim(1);
 #endif

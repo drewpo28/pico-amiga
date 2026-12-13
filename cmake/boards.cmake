@@ -1,17 +1,17 @@
 # Board selection and pin maps, from pico-speccy's cmake/board.cmake and
 # cmake/board-pins.cmake (same boards, same GPIO numbers).  Included BEFORE
-# pico_sdk_import.cmake: it maps the board to frank-sdk's (FRANK_BOARD), whose
+# pico_sdk_import.cmake: it maps the board to MURR's (FRANK_BOARD), whose
 # cmake/board.cmake then picks PICO_BOARD.  Outputs:
 #   BOARD_TAG   firmware file-name prefix (pico-speccy's tags)
 #   VIDEO       HDMI back-end: HSTX when the display is on GPIO 12-19
-#               (frank-sdk's scanout, video_frank.c), PIO otherwise (video_pio.c)
+#               (MURR's scanout, video_frank.c), PIO otherwise (video_pio.c)
 #   BOARD_DEFS  compile definitions for the firmware and its drivers
 #
 # Boards: MURM (Murmulator 1), MURM2, PICO_PC, PICO_DV, ZERO2 (Waveshare
 # RP2350-PiZero), and the carriers with a W module plugged in:
 #   *_W   stock Pico 2 W / Pimoroni Pico Plus 2 W (radio on GP23/24/25/29)
 #   *_WS  Waveshare RP2350B-Plus-W (radio on GPIO36-39, GP26-28 -> GPIO40-42)
-# The radio is not used; a W board only moves pins (not built until frank-sdk
+# The radio is not used; a W board only moves pins (not built until MURR
 # has the modifier: below).  Every board needs QSPI PSRAM on the XIP CS1 pin
 # (the SDK board file's psram.cs list, probed in order: 47 on an RP2350B module,
 # 8 / 19 on an RP2350A carrier): chip RAM lives there.  MURM's PIO-SPI PSRAM (GP18-21) cannot be
@@ -27,9 +27,9 @@ if(NOT CARRIER MATCHES "^(MURM|MURM2|PICO_PC|PICO_DV|ZERO2)$" OR (W_SUFFIX AND C
         "and MURM/MURM2/PICO_PC/PICO_DV with _W or _WS")
 endif()
 
-# ---- board header: frank-sdk's ----------------------------------------------------
-# The platform (clocks, PSRAM, heap, linker script, boot guard) is frank-sdk's
-# (external/frank-sdk, docs/frank-sdk/drivers.md): its cmake/board.cmake picks the
+# ---- board header: MURR's ----------------------------------------------------
+# The platform (clocks, PSRAM, heap, linker script, boot guard) is MURR's
+# (external/murr, docs/murr/drivers.md): its cmake/board.cmake picks the
 # generated board header (boards/gen/frank_<id>.h: the chip, the flash, the PSRAM
 # chip select, the HDMI pins) by FRANK_BOARD.  The W / WS modules are not a
 # modifier there yet (the SDK's network item): those builds wait for it, their
@@ -46,21 +46,21 @@ else()
     set(FRANK_BOARD Z0 CACHE STRING "Board" FORCE)
 endif()
 if(W_SUFFIX)
-    message(FATAL_ERROR "BOARD=${BOARD}: the _W / _WS modules are not in frank-sdk yet (the board's "
+    message(FATAL_ERROR "BOARD=${BOARD}: the _W / _WS modules are not in MURR yet (the board's "
         "modifier comes with its network support); build the carrier without the suffix")
 endif()
 # No SDK console: the log is Debug > UART log (dbg_uart.c, a run-time setting on a
 # pin the PS/2 keyboard may share), USB is the input host (our TinyUSB).  The clock,
 # the PSRAM speed and the core voltage are the card's settings: the SDK's boot does
 # nothing board-specific (FRANK_RUNTIME_BOARD), main.c applies them.
-set(FRANK_CONSOLE none CACHE STRING "frank-sdk console (none: dbg_uart.c is the log)")
-set(FRANK_USB_HOST none CACHE STRING "frank-sdk USB host (none: our TinyUSB host)")
-set(FRANK_RUNTIME_BOARD ON CACHE BOOL "frank-sdk: the clock and PSRAM speed come from the settings")
-set(FRANK_SDK_SUBMODULE ${CMAKE_CURRENT_LIST_DIR}/../external/frank-sdk)
-if(NOT EXISTS ${FRANK_SDK_SUBMODULE}/cmake/board.cmake)
-    message(FATAL_ERROR "external/frank-sdk is empty: git submodule update --init")
+set(FRANK_CONSOLE none CACHE STRING "MURR console (none: dbg_uart.c is the log)")
+set(FRANK_USB_HOST none CACHE STRING "MURR USB host (none: our TinyUSB host)")
+set(FRANK_RUNTIME_BOARD ON CACHE BOOL "MURR: the clock and PSRAM speed come from the settings")
+set(MURR_SUBMODULE ${CMAKE_CURRENT_LIST_DIR}/../external/murr)
+if(NOT EXISTS ${MURR_SUBMODULE}/cmake/board.cmake)
+    message(FATAL_ERROR "external/murr is empty: git submodule update --init")
 endif()
-include(${FRANK_SDK_SUBMODULE}/cmake/board.cmake)
+include(${MURR_SUBMODULE}/cmake/board.cmake)
 
 # ---- W module pin moves ----------------------------------------------------------
 # W_HDR26..28: what the Pico header positions GP26/27/28 carry.
@@ -179,4 +179,4 @@ if(CARRIER STREQUAL "MURM2" AND W_SUFFIX STREQUAL "_WS")
 endif()
 list(APPEND BOARD_DEFS PICO_DEFAULT_LED_PIN=${W_LED_PIN})
 
-message(STATUS "pico-amiga: board ${BOARD} (${BOARD_TAG}, frank-sdk ${FRANK_BOARD}: ${PICO_BOARD}), ${VIDEO} video, ${CPU_MHZ} MHz")
+message(STATUS "pico-amiga: board ${BOARD} (${BOARD_TAG}, MURR ${FRANK_BOARD}: ${PICO_BOARD}), ${VIDEO} video, ${CPU_MHZ} MHz")

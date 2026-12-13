@@ -1,4 +1,4 @@
-[submodule "external/frank-sdk"]
-	path = external/frank-sdk
-	url = https://github.com/rh1tech/frank-sdk.git
+[submodule "external/murr"]
+	path = external/murr
+	url = https://github.com/drewpo28/murr.git
 	branch = video-v2

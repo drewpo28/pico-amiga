@@ -1,4 +1,4 @@
-/* PICO-AMIGA: frank-sdk's linker script takes this in after .bss, before .heap
+/* PICO-AMIGA: MURR's linker script takes this in after .bss, before .heap
  * (CMakeLists: frank_linker_fragments).  Musashi's hot handler sets - the
  * 68000's (tools/musashi_hot.txt, gen/m68kops.c) and the 68EC020's
  * (tools/musashi_hot_020.txt, gen/m68kops_020.c) - are two sections at ONE SRAM

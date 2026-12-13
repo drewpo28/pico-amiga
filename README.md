@@ -41,16 +41,16 @@ The 68000 and the 68EC020 are [Musashi](https://github.com/kstenerud/Musashi);
 
 | Board | `-DBOARD=` | Video |
 |---|---|---|
-| Murmulator 1.x | `MURM` | PIO, frank-sdk's LUT back-end |
-| Murmulator 2.0 | `MURM2` (default) | HSTX through frank-sdk's driver (`external/frank-sdk`, a submodule: `git submodule update --init`) |
-| Olimex RP2040-PICO-PC + Pico 2 | `PICO_PC` | HSTX through frank-sdk's driver (red and green lanes swapped) |
-| Pimoroni Pico DV Demo Base + Pico Plus 2 | `PICO_DV` | PIO, frank-sdk's LUT back-end (SD on PIO SPI) |
-| Waveshare RP2350-PiZero | `ZERO2` | PIO, frank-sdk's LUT back-end |
+| Murmulator 1.x | `MURM` | PIO, MURR's LUT back-end |
+| Murmulator 2.0 | `MURM2` (default) | HSTX through MURR's driver (`external/murr`, a submodule: `git submodule update --init`) |
+| Olimex RP2040-PICO-PC + Pico 2 | `PICO_PC` | HSTX through MURR's driver (red and green lanes swapped) |
+| Pimoroni Pico DV Demo Base + Pico Plus 2 | `PICO_DV` | PIO, MURR's LUT back-end (SD on PIO SPI) |
+| Waveshare RP2350-PiZero | `ZERO2` | PIO, MURR's LUT back-end |
 
-The platform (clocks, PSRAM, heap, linker script, boot guard) is frank-sdk's on every
-board (`frank_firmware()`, `docs/frank-sdk/`). The carriers also take a W module:
+The platform (clocks, PSRAM, heap, linker script, boot guard) is MURR's on every
+board (`frank_firmware()`, `docs/murr/`). The carriers also take a W module:
 `_W` for a Pico 2 W / Pico Plus 2 W, `_WS` for the Waveshare RP2350B-Plus-W
-(`-DBOARD=MURM2_W`, ...; the radio is not used) - not built until frank-sdk has the
+(`-DBOARD=MURM2_W`, ...; the radio is not used) - not built until MURR has the
 module as a board modifier. Pin maps are pico-speccy's (`cmake/boards.cmake`).
 
 ## Video modes
@@ -136,7 +136,7 @@ Devices > Input has the cursor keys as a joystick, the mouse speed and buttons.
 Firmware (Pico SDK 2.x and an Arm toolchain):
 
 ```sh
-git submodule update --init                                       # external/frank-sdk
+git submodule update --init                                       # external/murr
 cmake -B build -DPICO_SDK_PATH=/path/to/pico-sdk -DBOARD=MURM2   # MURM, PICO_PC, PICO_DV, ZERO2
 cmake --build build -j
 # -> build/m2p2-amiga-0.1.0.uf2
@@ -187,15 +187,15 @@ src/amiga/     the emulator: platform-independent C11, shared by the firmware an
   gayle.c        the A600's Gayle: ID, IDE port and PCMCIA registers
   ide.c          the A600's IDE hard disks (HDF, virtual RDB for a bare partition)
   akiko.c        the CD32's Akiko: CD drive, NVRAM, chunky-to-planar
-src/pico/      RP2350 firmware: video (HDMI through frank-sdk: its HSTX scanout or
+src/pico/      RP2350 firmware: video (HDMI through MURR: its HSTX scanout or
                its PIO LUT, with HDMI audio; VGA), input, disks and DMS, ui/ (the
-               menu, pico-speccy's); ld/ the linker fragments frank-sdk's script
+               menu, pico-speccy's); ld/ the linker fragments MURR's script
                takes in; video_hstx.c / video_pio.c / hdmi_audio.c the old scanouts,
                kept for an A/B (-DVIDEO_FRANK=OFF)
 host/          the PC builds (SDL2 firmware, test bench) and the tests
-external/      Musashi (+ generated tables), FatFs, TinyUSB, frank-sdk (a submodule:
+external/      Musashi (+ generated tables), FatFs, TinyUSB, MURR (a submodule:
                the platform - clocks, PSRAM, heap, linker script, boot guard - and
-               the video driver on the HSTX boards; docs/frank-sdk/)
+               the video driver on the HSTX boards; docs/murr/)
 tools/         code generators, board debugging from VS Code
 docs/PLAN.md   what is missing and in which order
 ```

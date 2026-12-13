@@ -521,6 +521,6 @@ int board_temp_x10(void) {
     return 270 - (uv10 - 7060) * 1000 / 1721;
 }
 
-// frank-sdk's heap (platform/heap.c, dlmalloc on the SRAM after .bss; the PSRAM is
+// MURR's heap (platform/heap.c, dlmalloc on the SRAM after .bss; the PSRAM is
 // the machine's, not malloc's).
 uint32_t board_free_heap(void) { return (uint32_t)frank_sram_free(); }

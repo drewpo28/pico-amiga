@@ -1,23 +1,23 @@
-# frank-sdk's other drivers against pico-amiga and pico-speccy
+# MURR's other drivers against pico-amiga and pico-speccy
 
 Status: **survey with the owner's decisions (2026-12-10); the platform move done
 (2026-12-11): pico-amiga on `frank_firmware()` (main.c, `cmake/boards.cmake`, `src/pico/ld/`;
 `docs/notes/board.md`), items 4 (core 1's stack size and section as compile definitions)
 and 5 (`frank_boot_ok()` before the ROM and the disks, then `frank_watchdog_stop()`)
 settled; the SD high speed (1), the audio rate (2), the volume (3), the PCM5122 order (6:
-our audio drivers stay for now) and the W / WS modifier still open.** Read from frank-sdk at 934e6f8
+our audio drivers stay for now) and the W / WS modifier still open.** Read from MURR at 934e6f8
 (`drivers/{storage,audio,input,rtc,link}`, `platform/`, `ld/memmap_frank.ld`,
 `docs/provenance.md`, `docs/inventory.md`, `docs/gotchas/`), pico-amiga 16629c5
 (`src/pico/`: `psram.c`, `clock.c`, `audio_out.c`, `hdmi_audio.c`, `input*.cpp`,
 `drivers/`, `cmake/boards.cmake`) and pico-speccy 712a87f5 (`src/drivers/`,
 `cmake/{board-pins,wifi}.cmake`, `src/app/Config.cpp`). The video side is in
-[video-v2.md](video-v2.md); this is everything else a move onto frank-sdk touches.
+[video-v2.md](video-v2.md); this is everything else a move onto MURR touches.
 
 ## Decisions
 
 | | Decision | By |
 |---|---|---|
-| Network | **Goes into the SDK.** frank-sdk has no CYW43 / lwIP at all today (the only mention is `boards/sb.yaml`); pico-speccy's Wi-Fi and both projects' `_W` / `_WS` board variants need it there, not in the firmware. | owner, 2026-12-10 |
+| Network | **Goes into the SDK.** MURR has no CYW43 / lwIP at all today (the only mention is `boards/sb.yaml`); pico-speccy's Wi-Fi and both projects' `_W` / `_WS` board variants need it there, not in the firmware. | owner, 2026-12-10 |
 | PIO SPI PSRAM | **Skipped.** pico-speccy's `psram_spi` (M1 without butter PSRAM) stays in pico-speccy; the SDK knows QMI CS1 only. pico-amiga's M1 is on CS1 (GPIO 19). | owner, 2026-12-10 |
 | RTC | **Nothing to add to the SDK; the projects add it.** `frank/rtc.h` stays as it is. The Amiga's MSM6242 and the Spectrum's Mr Gluk MC146818 are emulated devices, and on the new boards that carry a real DS3231 / RV-3032 (FRANK Next, MegaFRANK, the mini) pico-amiga and pico-speccy feed their emulated clocks from the SDK's driver. On the Murmulator-class boards nothing changes (pico-speccy: SNTP). | owner, 2026-12-10 |
 | Linker, overlays, code placement | **The SDK must take pico-speccy's overlay logic and both projects' flash / SRAM / PSRAM code placement as they are** (the section below): a requirement, not a nice-to-have. | owner, 2026-12-10 |
@@ -115,7 +115,7 @@ What the two projects do today, and what the SDK's linker story is, do not meet.
 owner's requirement: the SDK takes the projects' schemes, the projects do not give them
 up.
 
-**What frank-sdk has.** One flat `ld/memmap_frank.ld`, pico-sdk 2.2.0's
+**What MURR has.** One flat `ld/memmap_frank.ld`, pico-sdk 2.2.0's
 `memmap_default.ld` copied and edited: the PSRAM sections (`.psram_data`, `.psram_bss`,
 `.psram_heap`), `.sram_bss`, the `STACK_RAM` region, the PIO HDMI tables first in
 SCRATCH_X / Y, `__frank_flash_reserve`, `.time_critical*` swept into `.data`. The only
@@ -166,7 +166,7 @@ inlined into a flash caller. The audio ring lives in PSRAM.
 
 **What the SDK needs to become, for both to link unchanged:**
 
-1. **The pico-sdk `.incl` tree, not a flat script.** frank-sdk's edits become override
+1. **The pico-sdk `.incl` tree, not a flat script.** MURR's edits become override
    fragments of their own (`memory_psram.incl`, `sections_psram.incl`,
    `section_extra_post_data.incl` for the scratch tables, `sections_stack.incl` for
    `STACK_RAM`) under `pico_add_linker_script_override_path`, so a firmware's fragments

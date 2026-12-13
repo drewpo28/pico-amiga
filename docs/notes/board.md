@@ -52,15 +52,15 @@
   and 856 x 525 lines) and 36 MHz ones for 800x600; Config::load forces the core
   to 1.80 V with it (pico-speccy's DVp2 corrupted SRAM at 1.60-1.70 V); the PSRAM
   SCK is 540 / 4 = 135 MHz, the proven ceiling (main.c's cap on the setting, the
-  bring-up frank-sdk's `frank_psram_init_cs`); the flash limit's divider follows
+  bring-up MURR's `frank_psram_init_cs`); the flash limit's divider follows
   as always (66 -> 60 MHz, `frank_clocks_apply`).
 - PIO TMDS goes out by lookup, pico-speccy's scheme with a palette per line:
   a line is 416 entry numbers (one per two pixels), a DMA chain + a converter SM
   turn them into the entries' pin words. Core 1 builds lines two ahead, encoding
   only each new colour / hires pair of a line into its page (4 pages for 4 line
-  buffers: a row's second line reuses the first's numbers). Since frank-sdk's
+  buffers: a row's second line reuses the first's numbers). Since MURR's
   video v2 phase 3 (2026-12-11) the scanout is the SDK's LUT back-end
-  (`external/frank-sdk/drivers/video/pio/hdmi_lut.c` + `tmds_lut.h`, our
+  (`external/murr/drivers/video/pio/hdmi_lut.c` + `tmds_lut.h`, our
   video_pio.c and tmds_*.h moved there; `FRANK_HDMI_BACKEND=lut` with the knobs
   in CMakeLists.txt: 4 pages of the 720-pixel picture, kernels for PAL8 / PAL4 at
   x1 and RGB444 at x2 only, the audio ring at 512 frames, which keeps PICO_DV's
@@ -68,7 +68,7 @@
   (`frank_video_pump()` before each render step); video_pio.c + hdmi_audio.c stay
   for an A/B (-DVIDEO_FRANK=OFF), and -DVIDEO_LUT=ON runs the LUT on MURM2's HSTX
   pins for the bench. The entry window must be 64 KB-aligned: it is the
-  `.hdmi_lut` section at ORIGIN(RAM), src/pico/ld/frank_ram_first.ld (frank-sdk's
+  `.hdmi_lut` section at ORIGIN(RAM), src/pico/ld/frank_ram_first.ld (MURR's
   linker script takes it in there; the SDK's `.bss.frank_video_lut` and the old
   `.bss.hdmi_lut_window` both). Entries come from tables of balanced character
   pairs (tmds_pio.h, tmds_pair.h); hires pairs of different colours use
@@ -100,8 +100,8 @@
   blank-line back porch + width) the blank lines played ~300 px, the frame ran at
   63 Hz and no display locked (PCp2, MURM2: HSTX had never shown a picture); split
   into runs of 255 the stream fell apart. Lines/s per mode is the check.
-  **Superseded (2026-12-11):** the HSTX boards now run frank-sdk's scanout
-  (video_frank.c, VIDEO_FRANK; external/frank-sdk `drivers/video/hstx/psx_video.c`),
+  **Superseded (2026-12-11):** the HSTX boards now run MURR's scanout
+  (video_frank.c, VIDEO_FRANK; external/murr `drivers/video/hstx/psx_video.c`),
   whose command lists do use RAW_REPEAT (blank lines as one repeat of back porch +
   width, 756 at 720x576), and m2p2 shows the picture and plays the sound with it, in
   every mode of the menu, with scanlines and the picture position. So the 2026-10-29
@@ -169,16 +169,16 @@ smaller framebuffer - which the owner ruled out (2026-11-09).
 
 Freed instead (2026-11-09): Musashi's two hot handler sets share one SRAM window
 as ld overlays (`src/pico/ld/frank_post_bss.ld`, taken in after .bss by
-frank-sdk's linker script; m68kconf.h M68KI_HOT_SECTION; board_load_cpu_overlay()
+MURR's linker script; m68kconf.h M68KI_HOT_SECTION; board_load_cpu_overlay()
 copies the running CPU's set from flash at amiga_set_cpu; the heap starts at the
 window's end): the window is the larger set, 20.7 KB, not the sum of 32 KB, and
 the 68EC020's set can grow to the window for free.  The audio ring (16 KB) moved
 to PSRAM at +2 MB + 32 KB (Paula writes it, the audio tick reads it, no DMA).
 Heap on PICO_DV: 19 -> 50 KB.  (Before 2026-12-11 the fragments were pico-sdk
 2.3 `.incl` overrides, which ninja did not track: a change needed the ELF
-deleted.  frank-sdk's `frank_linker_fragments()` adds them as link dependencies.)
+deleted.  MURR's `frank_linker_fragments()` adds them as link dependencies.)
 
-**The platform is frank-sdk's (2026-12-11, `frank_firmware()`; bench-verified on m2p2
+**The platform is MURR's (2026-12-11, `frank_firmware()`; bench-verified on m2p2
 the same day):** its boot
 constructor runs the boot guard (3 failed boots in a row enter BOOTSEL, a 16 s
 watchdog until `frank_boot_ok()`, which main.c calls once the platform is up and

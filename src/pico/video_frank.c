@@ -1,4 +1,4 @@
-// HDMI through frank-sdk's video driver (external/frank-sdk: drivers/video with its
+// HDMI through MURR's video driver (external/murr: drivers/video with its
 // line builder; docs/migrations/video-v2.md there) in place of video_hstx.c and
 // video_pio.c (VIDEO_FRANK=1 in CMakeLists.txt): the HSTX scanout psx_video on the
 // HSTX boards, the LUT back-end (video_pio.c's scheme, FRANK_HDMI_BACKEND=lut) on

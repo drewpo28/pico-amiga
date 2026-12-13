@@ -130,7 +130,7 @@ namespace OSD {
 
 void clickNoPause() {}
 
-// frank-sdk's reboot: core 1 off, the PSRAM back in SPI mode (in QPI it answers the
+// MURR's reboot: core 1 off, the PSRAM back in SPI mode (in QPI it answers the
 // boot ROM's flash probe on the shared bus), the boot clock and flash timing; asked
 // for, so not a failed boot to the boot guard.
 void esp_hard_reset() {
