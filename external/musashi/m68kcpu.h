@@ -1736,7 +1736,9 @@ static inline void m68ki_fake_pull_32(void)
 M68KI_HOT2 static inline void m68ki_set_pc(uint v)
 {
 	const uint o = ADDRESS_68K(v) - m68ki_cpu.fetch_lo;
-	if(o < m68ki_cpu.safe_len)
+	/* An odd PC (fetch_lo is even) the long way too: m68kf_pc_far() ends the
+	 * loop there and m68ki_run() raises the address error (m68krun.h). */
+	if((o | (o << 31)) < m68ki_cpu.safe_len)
 	{
 		const unsigned char *const p = m68ki_cpu.fetch_ptr + o;
 		const uintptr_t b = (uintptr_t)p - v;
@@ -1750,7 +1752,10 @@ M68KI_HOT2 static inline void m68ki_set_pc(uint v)
 /* After a relative change of the PC. */
 M68KI_HOT2 static inline void m68ki_pc_check(void)
 {
-	if((uintptr_t)(REG_PC - m68ki_cpu.safe_ptr) >= m68ki_cpu.safe_len)
+	/* An odd PC as well (safe_ptr is fetch_ptr: in the window the offset is
+	 * odd when the 68k PC is): one more ARM instruction, an orr. */
+	const uintptr_t d = (uintptr_t)(REG_PC - m68ki_cpu.safe_ptr);
+	if((d | (d << (sizeof(uintptr_t) * 8 - 1))) >= m68ki_cpu.safe_len)
 		m68kf_pc_far(M68KI_PC());
 }
 #else

@@ -103,9 +103,9 @@ static inline void m68kf_pc_at(const unsigned char *p, uint v)
 M68KF_SLOW static void m68kf_pc_far(uint v)
 {
 	const uint o = ADDRESS_68K(v) - m68ki_cpu.fetch_lo;
-	if(o < m68ki_cpu.safe_len)
+	if(o < m68ki_cpu.safe_len && !(v & 1))
 		m68kf_pc_at(m68ki_cpu.fetch_ptr + o, v);
-	else
+	else                     /* an odd PC too: m68ki_run() raises the address error */
 	{
 		m68kf_pc_at(m68ki_cpu.stage, v);
 		m68kf_break();
@@ -384,6 +384,47 @@ M68KI_HOT2 static unsigned m68ki_loop(unsigned budget)
 }
 #endif
 
+/* PICO-AMIGA PATCH: a branch, jump or return to an odd address.  The 68000
+ * faults on the prefetch at the target inside that instruction: an address
+ * error, not a trace exception (m68ki_init_exception() clears the pending
+ * one), with the 7-word frame - the odd target as the access address, the
+ * instruction's opcode, the PC 2 past the instruction's start.  Copy
+ * protections use it: Super Cars' trace decoder branches to an odd address on
+ * purpose and finds its way on from the stacked PC; without it the CPU ran on
+ * at the odd address into garbage (a Line-F guru).  Odd data accesses are
+ * still not checked (M68K_EMULATE_ADDRESS_ERROR's setjmp is too dear).  The
+ * jumps send an odd PC the long way (m68ki_set_pc(), m68ki_pc_check(),
+ * m68kf_pc_far(), which ends the loop), so the loop pays nothing; this is
+ * looked at once per call of the loop.  An odd address error vector would
+ * fault for ever: the CPU halts, as a 68000 that double-faults.  Cold: in
+ * flash, not with the handlers in SRAM. */
+__attribute__((noinline, noclone, cold)) static void m68ki_exception_odd_pc(void)
+{
+	const uint fault = M68KI_PC();
+	const uint ppc = M68KI_PPC();
+	uint sr = m68ki_init_exception();
+
+	if(CPU_TYPE_IS_000(CPU_TYPE))
+	{
+		m68ki_push_32(ppc + 2);
+		m68ki_push_16(sr);
+		m68ki_push_16(REG_IR);
+		m68ki_push_32(fault);
+		m68ki_push_16(MODE_READ | INSTRUCTION_YES |
+			((sr & 0x2000) ? FUNCTION_CODE_SUPERVISOR_PROGRAM : FUNCTION_CODE_USER_PROGRAM));
+	}
+	else
+		m68ki_stack_frame_1011(sr, EXCEPTION_ADDRESS_ERROR, ppc);
+	m68ki_jump_vector(EXCEPTION_ADDRESS_ERROR);
+	USE_CYCLES(CYC_EXCEPTION[EXCEPTION_ADDRESS_ERROR]);
+	if(M68KI_PC() & 1)
+	{
+		CPU_STOPPED = STOP_LEVEL_HALT;
+		SET_CYCLES(0);
+	}
+}
+#define M68KI_ODD_PC() do { if(M68KI_PC() & 1) m68ki_exception_odd_pc(); } while (0)
+
 /* Until the cycles run out (or the loop wants the PC looked at: m68k_execute()
  * calls again while there are cycles).  The trace flags are clear:
  * m68ki_trace_changed() ends it when an instruction sets one; what that
@@ -401,6 +442,7 @@ M68KI_HOT2 void M68KI_SET(m68ki_run)(void)
 #else
 	(void)instr;
 #endif
+	M68KI_ODD_PC();
 	m68ki_exception_if_trace(); /* auto-disable (see m68kcpu.h) */
 	M68KI_RUN_LEAVE();
 }
@@ -414,6 +456,7 @@ void M68KI_SET(m68ki_run_traced)(void)
 	(void)budget;
 	m68ki_trace_t1(); /* auto-disable (see m68kcpu.h) */
 	M68KI_RUN_ONE();
+	M68KI_ODD_PC();
 	m68ki_exception_if_trace(); /* auto-disable (see m68kcpu.h) */
 #ifdef AMIGA_FETCH_WINDOW
 	amiga_bus_instr += 1;
