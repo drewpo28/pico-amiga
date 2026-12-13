@@ -54,6 +54,13 @@ $BIN --rom "$ROMS/aros-rom.bin" --ext "$ROMS/aros-ext.bin" --slow --cpu020 --adf
      --frames 900 > "$OUT/trace020.log" 2>&1
 check "trace on the 68EC020" "TRACE PG" "$OUT/trace020.log"
 
+# 3o. A branch to an odd address on the 68000: an address error inside the
+#     branch, no trace, the 7-word frame Super Cars' loader reads (issue #1).
+python3 host/tests/make_oddpc_adf.py "$OUT/oddpc.adf"
+$BIN --rom "$ROMS/aros-rom.bin" --ext "$ROMS/aros-ext.bin" --slow --adf "$OUT/oddpc.adf" \
+     --frames 900 > "$OUT/oddpc.log" 2>&1
+check "odd pc address error on the 68000" "ODDPC CA" "$OUT/oddpc.log"
+
 # 3b. Snapshots: saved mid-boot (disk DMA running), loaded, the same picture 500
 #     frames on as without the round trip.
 $BIN --rom "$ROMS/aros-rom.bin" --ext "$ROMS/aros-ext.bin" --slow --adf "$OUT/boot.adf" \
@@ -127,6 +134,36 @@ row = raw[300 * (1 + 3 * w) + 1:][:3 * w]              # output line 300, filter
 px = [tuple(row[3 * x:3 * x + 3]) for x in (20, 100, 360, 600, 700)]
 sys.exit(0 if px == [(0, 0, 0xFF), (0xFF, 0, 0xFF), (0xFF, 0, 0xFF), (0xFF, 0, 0xFF), (0, 0, 0xFF)] else 1)
 PY
+
+# 5d. OCS HAM7 (make_ham7_adf.py, issue #3): BPU 7 in lowres fetches four
+#     planes, planes 5 and 6 are BPL5DAT / BPL6DAT - white inside, black around
+#     (six planes fetched: green; the data registers dropped: red).  A write
+#     mid-line must not start HAM again from black; and the render thread's
+#     screen is the sync one.
+python3 host/tests/make_ham7_adf.py "$OUT/ham7.adf"
+$BIN --rom "$ROMS/aros-rom.bin" --ext "$ROMS/aros-ext.bin" --slow --adf "$OUT/ham7.adf" \
+     --frames 600 --shot 600:"$OUT/ham7.png" > "$OUT/ham7.log" 2>&1
+python3 - "$OUT/ham7.png" <<'PY' && echo "PASS ocs ham7" || { echo "FAIL ocs ham7"; fail=1; }
+import sys, struct, zlib
+d = open(sys.argv[1], 'rb').read()
+w, h = struct.unpack('>II', d[16:24])
+raw, p = b'', 8
+while p < len(d):
+    n, t = struct.unpack('>I4s', d[p:p + 8])
+    if t == b'IDAT': raw += d[p + 8:p + 8 + n]
+    p += 12 + n
+raw = zlib.decompress(raw)
+ok = True
+for y in range(100, 500):                               # output lines, filter 0
+    row = raw[y * (1 + 3 * w) + 1:][:3 * w]
+    px = [tuple(row[3 * x:3 * x + 3]) for x in (20, 700)]
+    ok &= px == [(0, 0, 0)] * 2
+    ok &= all(row[3 * x:3 * x + 3] == b'\xff\xff\xff' for x in range(100, 680))
+sys.exit(0 if ok else 1)
+PY
+$BIN --rom "$ROMS/aros-rom.bin" --ext "$ROMS/aros-ext.bin" --slow --adf "$OUT/ham7.adf" --render-thread \
+     --frames 600 --shot 600:"$OUT/ham7-rt.png" > /dev/null 2>&1
+if cmp -s "$OUT/ham7.png" "$OUT/ham7-rt.png"; then echo "PASS ocs ham7 render thread"; else echo "FAIL ocs ham7 render thread"; fail=1; fi
 
 # 6. A600 (Gayle, make_gayle_adf.py): its ID $D0, the empty IDE port, no CIA
 #    mirror at $A00000; the A500+ has none of them.  And a snapshot round trip

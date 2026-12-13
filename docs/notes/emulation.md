@@ -148,6 +148,20 @@
 - **Musashi samples interrupts only on entry to m68k_execute()** (and on SR
   writes): `amiga_update_ipl()` calls m68k_end_timeslice() when the level rises
   inside the CPU, otherwise an interrupt would wait for the end of the slice.
+- **HAM7: BPU = 7 in lowres on OCS / ECS** (denise.c HAM7, fetch_planes, issue
+  #3): Agnus fetches four planes, Denise shows six - planes 5 and 6 are
+  BPL5DAT / BPL6DAT as last written (display registers on OCS / ECS: custom.c,
+  a_apply), no DMA reloads them.  planes() is what Denise shows, fetch_planes()
+  what Agnus reads (the DMA side, the fetch stage, the copper's slots).  Desire's
+  Inside the Machine writes $7777 / $CCCC there: "modify R, G, B, B" every four
+  pixels, a chunky HAM picture from four planes.
+- **HAM's colour carries over the ranges a line is drawn in** (denise.c
+  output): it starts from COLOR00 where a range has border before the window,
+  and is dropped after the window - never before drawing the window part of a
+  range that ends in the right border.  It was: a write mid-line (sync), or any
+  line under the render thread's 32-colour-clock steps, began the line's last
+  range from black (a blue pixel at the right of a white HAM7 picture; the
+  render thread's screens differed from the sync ones).
 - **HAM in lowres has its own loop** (denise.c ham_plain, 2026-11-10): the
   colour in a register, the pixel straight into the DIRECT row, for the
   columns no sprite covers; the general loop (output_ham_px: hires, under
@@ -224,6 +238,14 @@
 - **Musashi's trace emulation must stay on** (`M68K_EMULATE_TRACE`): trace-vector
   decoders decrypt code one instruction at a time from the Trace exception. With it
   off, Cannon Fodder's disk 2 code spun forever with SR.T set (black screen).
+- **A branch, jump or return to an odd address is an address error** (m68krun.h
+  m68ki_exception_odd_pc, issue #1): the 68000's 7-word frame (the odd target,
+  the opcode, the instruction's address + 2), no trace for that instruction.
+  The jumps send an odd PC the long way (m68ki_set_pc / m68ki_pc_check: one
+  `orr` each; m68kf_pc_far ends the loop), m68ki_run looks at the PC once a
+  call; odd data accesses are still not checked.  Super Cars' trace decoder
+  branches to an odd address on purpose and goes on from the stacked PC;
+  without it the CPU ran into garbage (Guru #0000000B).
 - **Display writes render first, then apply**: `denise_write()` queues the
   write with its hpos and the consumer renders up to it before storing.
   Anything that changes what is on screen must go through it (CPU and copper
@@ -262,11 +284,16 @@
   Barbarian's loader stops a two-revolution read on the third index; with
   only DSKBLK scaled its index handler stayed on the level 6 vector and the OS
   hung in a storm of uncleared EXTER interrupts (black screen).
-- **A read cut short leaves the head where the time took it** (floppy.c
-  abort_read): the words are handed over at the DMA's start, but a DSKLEN write
-  that stops it puts rot_pos at start + the words that read time covers.
-  RoboCop's loader looks at a sector's header and restarts at once for a sector
-  it does not want; with the head at the read's end it saw every other sector.
+- **A read's words reach chip RAM as the disk turns** (floppy.c rd_copy,
+  issue #2): 2 x turbo a line from floppy_line, the head after them; a DSKLEN
+  write that stops the read keeps the words in so far and the head there
+  (abort_read).  RoboCop's loader looks at a sector's header and restarts at
+  once for a sector it does not want; with the head at the read's end it saw
+  every other sector.  Super Cars' loader reads the sectors up to the gap one
+  word more than it needs and starts the next read when that word is in: with
+  every word handed over at the start, that came before the read had run and
+  the next read began at sector 10, not 0.  Snapshots: the words copied follow
+  from rd_lines - dma_lines_left (no new field).
 - **A card command a block makes loading skip frames** (the Win+F8 band's FPS
   orange while a disk is read; PERF `dsk` 2 ms a frame, 2026-11-10): a track is
   read in one go into the end of the track buffer and encoded in place

@@ -81,6 +81,7 @@ typedef struct {
     int      r_h;                           // done up to this colour clock
     int      vpos;
     uint16_t dmacon;
+    uint16_t bpl56dat[2];                   // BPL5DAT, BPL6DAT as last written (HAM7)
 } agnus_t;
 #define AGNUS_INIT { .diwstrt = 0x2C81, .diwstop = 0xF4C1, .ddfstrt = 0x38, .ddfstop = 0xD0 }
 static agnus_t  dma_st = AGNUS_INIT, fetch_st = AGNUS_INIT;
@@ -188,6 +189,7 @@ AMIGA_HOT static inline int res(uint16_t con0) {
     return (con0 & 0x8000) ? HIRES : LORES;
 }
 
+// The planes Denise shows.
 AMIGA_HOT static inline int planes(uint16_t con0) {
     if (A.aga) {                                              // BPU3 (bit 4): 8 planes, any resolution
         const int n = ((con0 >> 12) & 7) | (con0 & 0x0010 ? 8 : 0);
@@ -196,6 +198,16 @@ AMIGA_HOT static inline int planes(uint16_t con0) {
     const int np = (con0 >> 12) & 7, r = res(con0);
     const int max = r == LORES ? 6 : r == HIRES ? 4 : 2;
     return np > max ? max : np;
+}
+// OCS / ECS, BPU = 7 in lowres ("HAM7"): Agnus fetches four planes, Denise
+// shows six - planes 5 and 6 are BPL5DAT and BPL6DAT as the CPU or the copper
+// last wrote them, no DMA reloads them.  With $7777 / $CCCC there and HAM on,
+// each four pixels modify red, green, blue, blue: a chunky HAM picture from
+// four planes (Desire's Inside the Machine, six of its scenes; issue #3).
+#define HAM7(con0) (!A.aga && ((con0) & 0xF000) == 0x7000)
+// The planes Agnus fetches.
+AMIGA_HOT static inline int fetch_planes(uint16_t con0) {
+    return HAM7(con0) ? 4 : planes(con0);
 }
 
 // The display window (DIW coordinates; vertical: beam lines).  OCS: start
@@ -317,7 +329,7 @@ AMIGA_HOT static void compute_ddf(agnus_t *f) {
 // are one 32-bit read when they share a word.
 AMIGA_HOT static void dma_unit(int k) {
     const int nw = unit_words(&dma_st);                 // words per plane
-    const int np = planes(dma_st.bplcon0);
+    const int np = fetch_planes(dma_st.bplcon0);
     // AGA's wide bus reads aligned 32 / 64 bits: the pointers' low bits are not used.
     const uint32_t align = A.aga && (dma_st.fmode & 3) ? ((dma_st.fmode & 3) == 3 ? 7u : 3u) : 0u;
     if (dma_skip) {                                     // the frame is not drawn: the pointers move as below
@@ -457,7 +469,7 @@ AMIGA_HOT static void fetch_unit(int k) {
     pf_written[f_seq % PF_RING] = 1;
     int t = f->ds + k * f->unit_cc;
     const int r = res(f->bplcon0), nw = unit_words(f);
-    int np = planes(f->bplcon0);
+    int np = fetch_planes(f->bplcon0);
     // Pixels start 1.5 colour clocks after the unit's first plane-1 fetch, which
     // the cycle diagram puts at its slot (maxplane - 1): DIW x 2t + 2 x maxplane + 1,
     // i.e. 17 / 9 / 5 without FMODE.  A wider bus uses a wider diagram (WinUAE's
@@ -486,6 +498,10 @@ AMIGA_HOT static void fetch_unit(int k) {
         for (int p = 0; p < 2; p++)
             for (int j = 0; j < nw; j++) wx[p][j] = ws[tl++ & (WS_SIZE - 1)];
     atomic_store_explicit(&ws_tail, tl, memory_order_release);
+    if (HAM7(f->bplcon0)) {                              // planes 5 and 6: the data registers
+        for (int j = 0; j < nw; j++) { wd[4][j] = f->bpl56dat[0]; wd[5][j] = f->bpl56dat[1]; }
+        np = 6;
+    }
     if (extra) {                                         // spread as planes are, into a scratch line
         static uint8_t scratch[PF_SIZE];
         uint8_t *const keep = pf_f;
@@ -1022,9 +1038,17 @@ AMIGA_HOT static void output(int x0, int x1) {
         w1 = x1 < hstop ? x1 : hstop;
         if (w1 < w0) w1 = w0;
     }
-    if (w0 > x0 || w1 < x1) ham_in = false;
+    // HAM starts from COLOR00 at the window's left edge: the state is dropped
+    // where the range has border before the window, and after the window where
+    // it has border after it - not before drawing the window part of a range
+    // that ends in the right border: the render thread's 32-colour-clock steps
+    // (or a write mid-line) made the line's last range start inside the window,
+    // and its first pixels began again from black (a blue pixel at the
+    // right edge of a white HAM picture, with --render-thread only).
+    if (w0 > x0) ham_in = false;
     if (w1 > w0) sprites_to(w0, w1);                       // the sprites of these columns (sprite_mix)
     if (ham && w1 > w0) output_ham(w0, w1, hires);
+    if (w1 < x1) ham_in = false;
     if (!fbrow) return;
 
     // Clip to the framebuffer and write border + window.
@@ -1109,7 +1133,7 @@ AMIGA_HOT static void dma_to(int h) {
 // ring) is fetch_unit's; false when the mode is not one of these.
 AMIGA_HOT static bool fetch_wide(int h) {
     agnus_t *f = &fetch_st;
-    const int r = res(f->bplcon0), nw = unit_words(f), np = planes(f->bplcon0);
+    const int r = res(f->bplcon0), nw = unit_words(f), np = fetch_planes(f->bplcon0);
     if (f_skip || np < 5 || (nw & 1) || r == SHRES || LOAD_PLANES) return false;
     int s1 = f->bplcon1 & 15, s2 = (f->bplcon1 >> 4) & 15;
     if (A.aga) {
@@ -1517,6 +1541,8 @@ AMIGA_HOT static void a_apply(agnus_t *f, uint32_t reg, uint16_t v) {
         STEAL();
         break;
     }
+    case R_BPL1DAT + 8:  f->bpl56dat[0] = v; break;     // custom.c routes these two on OCS / ECS only
+    case R_BPL1DAT + 10: f->bpl56dat[1] = v; break;
     default: break;
     }
 }
@@ -1882,7 +1908,7 @@ AMIGA_HOT void denise_sprite_dma(void) { sprite_dma(); }
 AMIGA_HOT void denise_line_end(void) {
     dma_to(AMIGA_CC_PER_LINE);
     for (int p = 0; p < 8; p++) AMIGA_TRACE_REG(0x2000 + p, (uint16_t)dma_st.fetch_k, 0, bplpt[p]);   // the bench: the pointers after the line
-    if (dma_st.fetch_k > 0 && planes(dma_st.bplcon0) > 0) {
+    if (dma_st.fetch_k > 0 && fetch_planes(dma_st.bplcon0) > 0) {
         if (vc_first < 0) vc_first = A.vpos;
         vc_last = A.vpos;
     }
@@ -2002,7 +2028,7 @@ AMIGA_HOT int denise_bus_busy8(int h0, int h1) {
     const int e = f->ds + f->nunits * f->unit_cc;
     const int b = h1 < e ? h1 : e;
     if (b <= a) return 0;
-    const int np = planes(f->bplcon0);
+    const int np = fetch_planes(f->bplcon0);
     if (!np) return 0;
     const int fm = A.aga ? f->fmode & 3 : 0;
     const int wpc = fm == 0 ? 1 : fm == 3 ? 4 : 2;
@@ -2036,14 +2062,14 @@ uint8_t denise_cop_steal;
 // in time flickered again (2026-11-10).
 __attribute__((noinline)) static void cop_steal_update(void) {
     const agnus_t *f = &dma_st;
-    const int np = planes(f->bplcon0), r = res(f->bplcon0);
+    const int np = fetch_planes(f->bplcon0), r = res(f->bplcon0);
     denise_cop_steal = f->bpl_dma && f->nunits > 0 && fmode_i(f) == 0 &&
                        (r == LORES ? np > 4 : r == HIRES ? np > 2 : false);
 }
 AMIGA_HOT int denise_copper_slot(int h) {
     const agnus_t *f = &dma_st;
     if (!f->bpl_dma || f->nunits <= 0 || fmode_i(f) != 0) return h;
-    const int np = planes(f->bplcon0), r = res(f->bplcon0);
+    const int np = fetch_planes(f->bplcon0), r = res(f->bplcon0);
     if (r == LORES ? np <= 4 : r == HIRES ? np <= 2 : true) return h;
     if (h < 0) h = 0;
     h = (h + 1) & ~1;
@@ -2095,12 +2121,14 @@ void denise_state(st_t *s) {
     st_u16(s, &bplcon4);
     st_u16(s, &q_bplcon2); st_u16(s, &q_bplcon3);
     st_u32(s, &bplpt[6]); st_u32(s, &bplpt[7]); st_u16(s, &f->fmode);
+    st_u16(s, &f->bpl56dat[0]); st_u16(s, &f->bpl56dat[1]);
     if (s->mode != ST_LOAD) return;
     if (!bplcon4) bplcon4 = 0x0011;                              // an older snapshot
     fetch_st.bplcon0 = f->bplcon0; fetch_st.bplcon1 = f->bplcon1;
     fetch_st.diwstrt = f->diwstrt; fetch_st.diwstop = f->diwstop; fetch_st.diwhigh = f->diwhigh;
     fetch_st.ddfstrt = f->ddfstrt; fetch_st.ddfstop = f->ddfstop;
     fetch_st.fmode = f->fmode;
+    fetch_st.bpl56dat[0] = f->bpl56dat[0]; fetch_st.bpl56dat[1] = f->bpl56dat[1];
     for (int i = 0; i < 256; i++) { color[i] &= 0xFFF; denise_q_color[i] = color[i]; }
     for (int i = 0; i < 8; i++) spr_decode(i);
     lut_dirty = true;
