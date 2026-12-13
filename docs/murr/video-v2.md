@@ -132,7 +132,20 @@ LUT sends it (bits 2, 24-27 the rate, 33; HSTX's said 44.1 at every rate). The t
 Not yet: M1's HDMI on the LUT, 540 on the LUT, the 1-page setting measured against `hdmi_pio`
 on a board (phase 8); the 630 MHz twins
 (no such clock in the SDK's rules, deferred); the existing examples' captured frames on
-every HSTX board. The text below is the proposal as
+every HSTX board.
+**Phase 5 (2026-12-13), VGA and `auto`, the code, awaiting the bench** (MURR 268c88a): one
+VGA scanout, `drivers/video/vga/vga_scan.c` (MURR's `vga_pio`, pico-amiga's `video_vga.c` and
+pico-speccy's `vga_pwm.h` / `vga_hstx.c` in one; `vga_pio/` gone), on PIO at any pin base or on
+HSTX's serializer (`FRANK_VGA_BACKEND=hstx_pwm`, GPIO 12-19), with the catalogue's VGA rows, the
+window, lines, the colour modes and PWM with its phase knob; the legacy rows retired (open
+decision 1). `FRANK_VIDEO_OUT=auto`: frank_video.c built twice, `frank_video_auto.c` the API,
+`frank_video_probe()` (strict on DV and Z0), no HDMI sound while VGA has the pins. pico-amiga
+takes it on every board (`video_vga.c` only in `VIDEO_FRANK=OFF` builds): VGA through
+`vga_scan` on pio0, PAL8 / PAL4 x1 and RGB444 x2 built, no PWM; heap PICO_DV 8.9 KB (10.3 before:
+the renderer and the second copy's code in SRAM), MURM / ZERO2 9.2 KB, MURM2 / PICO_PC 43.8 KB
+(video_vga.c's static 22 KB gone). Bench: the same image on a VGA monitor and an HDMI sink on
+every board, each VGA mode, Video > Output > Colour live, `late` 0.
+The text below is the proposal as
 written; where the code deviates it says so in `frank/video.h` (the window in output
 pixels with the line's own `xscale`, no `xscale2`).
 Written from a reading of MURR at 934e6f8 (2026-12-10, version.txt 0.1.0, no tags
@@ -1024,8 +1037,11 @@ measured ("The HDMI backend on PIO boards", above).
 
 Still open:
 
-1. The legacy PIO VGA rows (19.894737 MHz; 27 MHz with the 880-px line): keep them
-   behind `FRANK_VGA_LEGACY_TIMING` for M1 / DV / Z0, or retire them.
+1. (Closed 2026-12-13: **retired**, the owner's call.) The legacy PIO VGA rows
+   (19.894737 MHz; 27 MHz with the 880-px line): keep them behind
+   `FRANK_VGA_LEGACY_TIMING` for M1 / DV / Z0, or retire them. The catalogue has the
+   re-timed rows only (21 MHz 840 x 512 for 640x480@50, 25.2 MHz 824 x 611 for
+   720x576@50; 27 MHz 1080 x 512 for 640x480@50 at 540), on PIO and HSTX alike.
    - **How there came to be two sets.** pico-speccy's VGA always ran on vga-nextgen's
      clocks: 19.894737 MHz for 640x480@50 (800 x 511 / 499 / 498) and 27 MHz with an
      880-px line for the 720-wide modes. When VGA moved onto the HSTX serializer

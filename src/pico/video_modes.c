@@ -39,8 +39,9 @@ static const mode_row_t k_modes[] = {
     // 832 x 605, 50.06 Hz: pico-speccy's [5] (hw-proven); 25.2 MHz is 252/10,
     // 378/15, 504/20.  The PIO scanout keeps its own copy of it (tmds_lut.h).
     { VM_720x576_50, O_HSTX | O_PIO, 0, { 25200000, 720, 12, 64, 36,  576, 5, 5, 19,  50 } },
-    // VGA: its twin, 880 x 614 at 27 MHz, 49.97 Hz (video_vga.c's own copy).
-    { VM_720x576_50, O_VGA, 0,   { 27000000, 720, 16, 48, 96,  576, 4, 7, 27,  50 } },
+    // VGA: pico-speccy's re-timed line, 824 x 611 at 25.2 MHz, 50.05 Hz (MURR's
+    // catalogue row; the 880 x 614 at 27 MHz retired with video-v2 phase 5).
+    { VM_720x576_50, O_VGA, 0,   { 25200000, 720, 16, 48, 40,  576, 4, 6, 25,  50 } },
     // VGA's 800 x 525 at 25.2 MHz, 60.0 Hz ([0]).
     { VM_640x480_60, O_HSTX | O_PIO | O_VGA, 0, { 25200000, 640, 16, 96, 48,  480, 10, 2, 33, 60 } },
     // 832 x 504, 60.10 Hz: 720x576's line, 480 of its lines ([7], 25.175 MHz there).

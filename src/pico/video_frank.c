@@ -1,4 +1,4 @@
-// HDMI through MURR's video driver (external/murr: drivers/video with its
+// HDMI and VGA through MURR's video driver (external/murr: drivers/video with its
 // line builder; docs/migrations/video-v2.md there) in place of video_hstx.c and
 // video_pio.c (VIDEO_FRANK=1 in CMakeLists.txt): the HSTX scanout psx_video on the
 // HSTX boards, the LUT back-end (video_pio.c's scheme, FRANK_HDMI_BACKEND=lut) on
@@ -15,6 +15,8 @@
 // 31.3 kHz tick is upsampled here (hdmi_audio.c's Bresenham) and the producer's
 // rate steered +-1 % to keep the ring half full, as hdmi_audio.c's credit did.
 // The HDMI pins are the SDK board header's (the platform is the SDK's too: main.c).
+// VGA on the same pins is the SDK's too (FRANK_VIDEO_OUT=auto: vga_scan on PIO, the
+// catalogue's VGA rows, the same lines; video.c's probe picks): no HDMI sound then.
 #include "video.h"
 #include <string.h>
 #include "pico.h"
@@ -35,6 +37,7 @@ static void __not_in_flash_func(amiga_lines)(uint32_t row, uint32_t sub, frank_l
     case AMIGA_ROW_IDX8:
         o->px = r->px.idx; o->pal = r->pal; o->w = AMIGA_OUT_W;
         o->fmt = FRANK_PX_PAL8; o->xscale = 1;
+        o->pal_n = 64;           // VGA turns only these into pin bytes, each line
         break;
     case AMIGA_ROW_LACE4:        // each field its own line: never dimmed
         o->px = r->px.nib[sub]; o->pal = r->pal + 16 * sub; o->w = AMIGA_OUT_W;
@@ -138,8 +141,9 @@ void __not_in_flash_func(hdmi_audio_push)(int16_t l, int16_t r) {
 void hdmi_start(const amiga_row_t *framebuffer) {
     fb = framebuffer;
     frank_video_init();                        // claims its DMA channels (main.c leaves 0 and 1)
+    const bool vga = frank_video_output() == FRANK_VIDEO_OUTPUT_VGA;
     frank_video_set_dvi(false);
-    frank_hdmi_audio_rate(FS);
+    frank_hdmi_audio_rate(FS);   // false on VGA: no sound over it (audio_out.c's analog outputs)
 #ifdef VIDEO_PIO
     // Video > Output > Capture card mode (the LUT's colour snap): read once, at boot.
     frank_video_set_colour_snap(settings_hdmi_capture());
@@ -162,7 +166,7 @@ void hdmi_start(const amiga_row_t *framebuffer) {
     video_cur_timing.hz = t->hz;
     apply_window();
     up_pos = 0; up_n = 0; up_step = UP_OUT;
-    au_active = true;
+    au_active = !vga;
     frank_video_start();                       // the line IRQ on this core
 }
 
@@ -177,5 +181,12 @@ void hdmi_core1_cycles(uint32_t *irq, uint32_t *enc) {
     *irq = 0;
     *enc = frank_video_build_us() * board_cycles_per_us();
 }
-// PIO HDMI: the LUT's entry window for VGA, which runs instead of it (video_vga.c).
+// PIO HDMI: the LUT's entry window for another scanout (VIDEO_FRANK=OFF's
+// video_vga.c; MURR's VGA takes it itself).
 void *hdmi_spare(uint32_t size) { return frank_video_spare(size); }
+
+// Video > Output > Colour (Config::vga_colour, VGA_COLOUR_*) in MURR's terms: live.
+void vga_set_colour(int mode) {
+    static const int to_frank[] = {FRANK_VGA_DITHER, FRANK_VGA_CHECKER, FRANK_VGA_SOLID, FRANK_VGA_DITHER4};
+    if (mode >= 0 && mode < 4) frank_video_set_vga_colour(to_frank[mode]);
+}
