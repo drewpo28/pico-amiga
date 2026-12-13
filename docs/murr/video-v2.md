@@ -145,6 +145,12 @@ takes it on every board (`video_vga.c` only in `VIDEO_FRANK=OFF` builds): VGA th
 the renderer and the second copy's code in SRAM), MURM / ZERO2 9.2 KB, MURM2 / PICO_PC 43.8 KB
 (video_vga.c's static 22 KB gone). Bench: the same image on a VGA monitor and an HDMI sink on
 every board, each VGA mode, Video > Output > Colour live, `late` 0.
+SOFTTV, TV and TFT (MURR f3e700f), the rest of phase 5, are in the SDK only:
+- The catalogue gains the TV PAL / NTSC and TFT 320x240 rows.
+- SOFTTV takes PAL8 lines on the frame palette. A line palette and RGB444 are refused (the encoder's cost).
+- `FRANK_VIDEO_OUT=tv`: pico-speccy's `tv.c` on the VGA ladder.
+- `FRANK_VIDEO_OUT=tft`: pico-speccy's `st7789.c` (ST7789 or ILI9341), a line backend pushed by `frank_video_pump`.
+- pico-amiga does not build them. Its images are `auto`; heaps and `smoke.sh` are unchanged.
 The text below is the proposal as
 written; where the code deviates it says so in `frank/video.h` (the window in output
 pixels with the line's own `xscale`, no `xscale2`).
