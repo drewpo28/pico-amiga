@@ -4,7 +4,7 @@
 # cmake/board.cmake then picks PICO_BOARD.  Outputs:
 #   BOARD_TAG   firmware file-name prefix (pico-speccy's tags)
 #   VIDEO       HDMI back-end: HSTX when the display is on GPIO 12-19
-#               (MURR's scanout, video_frank.c), PIO otherwise (video_pio.c)
+#               (MURR's HSTX scanout), PIO otherwise (MURR's LUT); video_frank.c
 #   BOARD_DEFS  compile definitions for the firmware and its drivers
 #
 # Boards: MURM (Murmulator 1), MURM2, PICO_PC, PICO_DV, ZERO2 (Waveshare

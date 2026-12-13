@@ -49,7 +49,7 @@
 #include "hardware/dma.h"
 #include "hardware/vreg.h"
 #include "frank/platform.h"
-#ifdef VIDEO_FRANK
+#ifndef FRANK_HOST                  // the PC build has no MURR video (host/sdl stands in)
 #include "frank/video.h"
 #endif
 #include "ff.h"
@@ -126,8 +126,8 @@ static void core1_main(void) {
     video_start(fb);
     for (;;) {
         board_pcprof_core1_poll();   // Debug > PC profiler: this core's SysTick
-#ifdef VIDEO_FRANK
-        if (frank_video_pump()) continue;
+#ifndef FRANK_HOST
+        if (frank_video_pump()) continue;   // the LUT's lines (PIO HDMI), ahead of the beam
 #endif
         amiga_render_pump();
     }
@@ -233,10 +233,6 @@ int main(void) {
     // PSRAM, the heap) into ours, its stall watcher on.  The PSRAM stays the
     // machine's (the layout above), not malloc's: no frank_heap_add_psram().
     frank_init("pico-amiga", PORT_VERSION);
-#ifndef VIDEO_FRANK                  // (MURR's scanout claims its own: video_frank.c)
-    dma_channel_claim(0);            // video_hstx.c / video_pio.c scanout ping-pong
-    dma_channel_claim(1);
-#endif
     video_select();                  // VGA or HDMI on the display pins
     video_set_mode(settings_video_mode(), mhz);
     BOOT_STEP("video %s, mode %d", video_is_vga() ? "VGA" : "HDMI", video_mode());

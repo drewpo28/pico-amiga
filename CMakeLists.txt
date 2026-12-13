@@ -35,44 +35,38 @@ pico_sdk_init()
 # names the image; its libraries are INTERFACE ones, built into this target with
 # its definitions (FRANK_CORE1_STACK below).
 #
-# HDMI through MURR's video driver (docs/murr/video-v2.md): its line
-# builder and HDMI audio ring in place of video_hstx.c / video_pio.c and
-# hdmi_audio.c (src/pico/video_frank.c).  On the HSTX boards it is the SDK's HSTX
-# scanout (MURM2 is the bench: m2p2); on the PIO boards (MURM, PICO_DV, ZERO2) the
-# SDK's LUT back-end (FRANK_HDMI_BACKEND=lut: video_pio.c's scheme, pumped from
-# core 1's loop in main.c), its entry window first in RAM (src/pico/ld).  The HDMI
-# pins (PICO_PC's red / green pair swap included) are the SDK board header's.
-# -DVIDEO_FRANK=OFF builds video_hstx.c / video_pio.c for an A/B.
-option(VIDEO_FRANK "HDMI through MURR's video driver (HSTX, or the LUT on PIO pins)" ON)
+# The video is MURR's (docs/murr/video-v2.md; src/pico/video_frank.c): its line
+# builder and HDMI audio ring. On the HSTX boards it is the SDK's HSTX scanout
+# (MURM2 is the bench: m2p2); on the PIO boards (MURM, PICO_DV, ZERO2) the SDK's
+# LUT back-end (FRANK_HDMI_BACKEND=lut, pumped from core 1's loop in main.c), its
+# entry window first in RAM (src/pico/ld). The HDMI pins (PICO_PC's red / green
+# pair swap included) are the SDK board header's.
 # -DVIDEO_LUT=ON: the LUT back-end on an HSTX board (the same pins through the
 # PIO): a bench A/B of the PIO boards' scanout on MURM2, nothing a release takes.
 option(VIDEO_LUT "MURR's LUT HDMI on an HSTX board (a bench A/B)" OFF)
-if(VIDEO_FRANK AND VIDEO_LUT AND VIDEO STREQUAL "HSTX")
+if(VIDEO_LUT AND VIDEO STREQUAL "HSTX")
     set(VIDEO PIO)
     message(STATUS "pico-amiga: VIDEO_LUT: the LUT back-end on the HSTX pins")
 endif()
-if(VIDEO_FRANK)
-    # One image for HDMI and VGA (the display pins probed at boot: video.c):
-    # MURR's auto output, its VGA through vga_scan on PIO (video_vga.c's scheme
-    # and colour modes, Video > Output > Colour) on pio0 as video_vga.c had it.
-    set(FRANK_VIDEO_OUT auto CACHE STRING "MURR video output (pico-amiga: HDMI and VGA in one image)" FORCE)
-    set(FRANK_VGA_BACKEND pio CACHE STRING "MURR VGA back-end (pico-amiga: PIO)" FORCE)
-    # Its line renderer (SRAM: PICO_DV's heap is the floor) for our lines only:
-    # PAL8 / PAL4 at x1, RGB444 at x2, no PWM (video_vga.c had none).
-    add_compile_definitions(FRANK_PIO_VIDEO=0 FRANK_VGA_FORMATS=7 FRANK_VGA_SCALES=3 FRANK_VGA_SCAN_PWM=0)
-endif()
-if(VIDEO_FRANK AND VIDEO STREQUAL "PIO")
+# One image for HDMI and VGA (the display pins probed at boot: video.c): MURR's
+# auto output, its VGA through vga_scan on PIO (the colour modes: Video > Output >
+# Colour) on pio0.
+set(FRANK_VIDEO_OUT auto CACHE STRING "MURR video output (pico-amiga: HDMI and VGA in one image)" FORCE)
+set(FRANK_VGA_BACKEND pio CACHE STRING "MURR VGA back-end (pico-amiga: PIO)" FORCE)
+# Its line renderer (SRAM: PICO_DV's heap is the floor) for our lines only:
+# PAL8 / PAL4 at x1, RGB444 at x2, no PWM.
+add_compile_definitions(FRANK_PIO_VIDEO=0 FRANK_VGA_FORMATS=7 FRANK_VGA_SCALES=3 FRANK_VGA_SCAN_PWM=0)
+if(VIDEO STREQUAL "PIO")
     set(FRANK_HDMI_BACKEND lut CACHE STRING "MURR HDMI back-end (pico-amiga: the LUT on PIO pins)" FORCE)
-    # The LUT at video_pio.c's size (PICO_DV's heap is the floor, check-release.sh):
-    # 4 pages of the 720-pixel picture (two lines of lead, as video_pio.c had), the
+    # The LUT at the old video_pio.c's size (PICO_DV's heap is the floor, check-release.sh):
+    # 4 pages of the 720-pixel picture (two lines of lead), the
     # kernels for our lines only (PAL8 / PAL4 at x1, RGB444 at x2), and the audio
-    # ring at hdmi_audio.c's 512 frames (below, FRANK_HDMI_AUDIO_RING).
+    # ring at 512 frames (below, FRANK_HDMI_AUDIO_RING).
     set(FRANK_HDMI_LUT_PAGES 4 CACHE STRING "" FORCE)
     set(FRANK_HDMI_LUT_PIC_W 720 CACHE STRING "" FORCE)
     set(FRANK_HDMI_LUT_SCALES "1;2" CACHE STRING "" FORCE)
     set(FRANK_HDMI_LUT_FORMATS "pal8;pal4;rgb444" CACHE STRING "" FORCE)
-    # The LUT's two state machines on pio0 (FRANK_PIO_VIDEO=0 above), where
-    # video_pio.c had them: pio1 is ours (the SD card, the PS/2 keyboard, the
+    # The LUT's two state machines on pio0 (FRANK_PIO_VIDEO=0 above): pio1 is ours (the SD card, the PS/2 keyboard, the
     # NES pad, I2S), and the DV and MURM board files put the SDK's video on pio1
     # (PICO_DV: "No PIO state machines are available" at hdmi_start, seen over
     # SWD 2026-12-11).
@@ -149,19 +143,10 @@ pico_generate_pio_header(pico-amiga ${CMAKE_CURRENT_LIST_DIR}/src/pico/drivers/a
 if(VIDEO STREQUAL "PIO")
     target_compile_definitions(pico-amiga PRIVATE VIDEO_PIO=1)   # the menu's PIO-only rows, VGA's spare
 endif()
-if(VIDEO_FRANK)
-    target_sources(pico-amiga PRIVATE src/pico/video_frank.c)   # HDMI and VGA (MURR's)
-    target_link_libraries(pico-amiga frank_video)
-    target_compile_definitions(pico-amiga PRIVATE VIDEO_FRANK=1)
-    if(VIDEO STREQUAL "PIO")
-        target_compile_definitions(pico-amiga PRIVATE FRANK_HDMI_AUDIO_RING=512)   # 10.7 ms at 48 kHz (hdmi_audio.c's)
-    endif()
-elseif(VIDEO STREQUAL "PIO")
-    target_sources(pico-amiga PRIVATE src/pico/video_pio.c src/pico/hdmi_audio.c src/pico/video_vga.c)
-    pico_generate_pio_header(pico-amiga ${CMAKE_CURRENT_LIST_DIR}/src/pico/tmds.pio)
-    target_link_libraries(pico-amiga hardware_pio)
-else()
-    target_sources(pico-amiga PRIVATE src/pico/video_hstx.c src/pico/hdmi_audio.c src/pico/video_vga.c)
+target_sources(pico-amiga PRIVATE src/pico/video_frank.c)   # HDMI and VGA (MURR's)
+target_link_libraries(pico-amiga frank_video)
+if(VIDEO STREQUAL "PIO")
+    target_compile_definitions(pico-amiga PRIVATE FRANK_HDMI_AUDIO_RING=512)   # 10.7 ms at 48 kHz
 endif()
 target_include_directories(pico-amiga PRIVATE src/pico src/pico/ui src/pico/drivers
     src/pico/drivers/usbhost src/pico/drivers/input external)

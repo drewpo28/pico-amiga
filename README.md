@@ -190,8 +190,7 @@ src/amiga/     the emulator: platform-independent C11, shared by the firmware an
 src/pico/      RP2350 firmware: video (HDMI through MURR: its HSTX scanout or
                its PIO LUT, with HDMI audio; VGA), input, disks and DMS, ui/ (the
                menu, pico-speccy's); ld/ the linker fragments MURR's script
-               takes in; video_hstx.c / video_pio.c / hdmi_audio.c the old scanouts,
-               kept for an A/B (-DVIDEO_FRANK=OFF)
+               takes in
 host/          the PC builds (SDL2 firmware, test bench) and the tests
 external/      Musashi (+ generated tables), FatFs, TinyUSB, MURR (a submodule:
                the platform - clocks, PSRAM, heap, linker script, boot guard - and
@@ -231,7 +230,7 @@ Help > About.
 
 GPL-3.0 (see LICENSE), like pico-speccy, whose drivers, menu, PSRAM, clock and
 board code and PC host build this reuses (the PIO TMDS pin format and balanced
-character pairs, `tmds_pair.h`, are pico-speccy's too). Third-party parts keep
+character pairs, now in MURR's `tmds_pair.h`, are pico-speccy's too). Third-party parts keep
 their licences:
 
 | Part | Authors |

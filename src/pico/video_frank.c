@@ -1,7 +1,6 @@
 // HDMI and VGA through MURR's video driver (external/murr: drivers/video with its
-// line builder; docs/migrations/video-v2.md there) in place of video_hstx.c and
-// video_pio.c (VIDEO_FRANK=1 in CMakeLists.txt): the HSTX scanout psx_video on the
-// HSTX boards, the LUT back-end (video_pio.c's scheme, FRANK_HDMI_BACKEND=lut) on
+// line builder; docs/migrations/video-v2.md there): the HSTX scanout psx_video on the
+// HSTX boards, the LUT back-end (FRANK_HDMI_BACKEND=lut) on
 // the PIO boards, where core 1's loop (main.c) pumps its line builder between the
 // renderer's steps and its entry window is the .hdmi_lut section (src/pico/ld).
 //
@@ -12,8 +11,8 @@
 // Video > Output > Mode is a mode of the SDK's catalogue (vm_to_frank), the
 // window video_mode_window()'s in the SDK's terms, the pacing the SDK's line
 // counter.  The sound takes the SDK's HDMI audio ring at 48 kHz: audio_out.c's
-// 31.3 kHz tick is upsampled here (hdmi_audio.c's Bresenham) and the producer's
-// rate steered +-1 % to keep the ring half full, as hdmi_audio.c's credit did.
+// 31.3 kHz tick is upsampled here (a Bresenham) and the producer's rate steered
+// +-1 % to keep the ring half full.
 // The HDMI pins are the SDK board header's (the platform is the SDK's too: main.c).
 // VGA on the same pins is the SDK's too (FRANK_VIDEO_OUT=auto: vga_scan on PIO, the
 // catalogue's VGA rows, the same lines; video.c's probe picks): no HDMI sound then.
@@ -181,9 +180,6 @@ void hdmi_core1_cycles(uint32_t *irq, uint32_t *enc) {
     *irq = 0;
     *enc = frank_video_build_us() * board_cycles_per_us();
 }
-// PIO HDMI: the LUT's entry window for another scanout (VIDEO_FRANK=OFF's
-// video_vga.c; MURR's VGA takes it itself).
-void *hdmi_spare(uint32_t size) { return frank_video_spare(size); }
 
 // Video > Output > Colour (Config::vga_colour, VGA_COLOUR_*) in MURR's terms: live.
 void vga_set_colour(int mode) {

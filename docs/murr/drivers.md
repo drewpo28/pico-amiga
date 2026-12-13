@@ -8,7 +8,7 @@ settled; the SD high speed (1), the audio rate (2), the volume (3), the PCM5122 
 our audio drivers stay for now) and the W / WS modifier still open.** Read from MURR at 934e6f8
 (`drivers/{storage,audio,input,rtc,link}`, `platform/`, `ld/memmap_frank.ld`,
 `docs/provenance.md`, `docs/inventory.md`, `docs/gotchas/`), pico-amiga 16629c5
-(`src/pico/`: `psram.c`, `clock.c`, `audio_out.c`, `hdmi_audio.c`, `input*.cpp`,
+(`src/pico/`: `psram.c`, `clock.c`, `audio_out.c`, `hdmi_audio.c` (gone since video-v2 phase 6), `input*.cpp`,
 `drivers/`, `cmake/boards.cmake`) and pico-speccy 712a87f5 (`src/drivers/`,
 `cmake/{board-pins,wifi}.cmake`, `src/app/Config.cpp`). The video side is in
 [video-v2.md](video-v2.md); this is everything else a move onto MURR touches.

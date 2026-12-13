@@ -39,7 +39,7 @@
 
 - Releases (pico-speccy's scheme): `./build_all.sh` (MURM MURM2 PICO_PC PICO_DV
   ZERO2, Release, CPU_MHZ 252 = a fresh card's clock, build-all/<BOARD>, UF2s to firmware/),
-  `./check-release.sh` (heap = __HeapLimit - end per image, tmds_test, smoke),
+  `./check-release.sh` (heap = __HeapLimit - end per image, MURR's host tests, smoke),
   `./draft-release.sh [ver] [--prerelease] [--skip-build] [--notes f]` (gh
   release with the Downloads table of tools/release_downloads.py). Claude
   commands: /pre-release, /draft-release, /release, /getch, /update-readme.
@@ -60,22 +60,21 @@
   only each new colour / hires pair of a line into its page (4 pages for 4 line
   buffers: a row's second line reuses the first's numbers). Since MURR's
   video v2 phase 3 (2026-12-11) the scanout is the SDK's LUT back-end
-  (`external/murr/drivers/video/pio/hdmi_lut.c` + `tmds_lut.h`, our
-  video_pio.c and tmds_*.h moved there; `FRANK_HDMI_BACKEND=lut` with the knobs
+  (`external/murr/drivers/video/pio/hdmi_lut.c` + `tmds_lut.h`, our old
+  video_pio.c and tmds_*.h moved there and are gone from this tree since phase 6; `FRANK_HDMI_BACKEND=lut` with the knobs
   in CMakeLists.txt: 4 pages of the 720-pixel picture, kernels for PAL8 / PAL4 at
   x1 and RGB444 at x2 only, the audio ring at 512 frames, which keeps PICO_DV's
   heap where video_pio.c had it, ~11 KB), pumped from core 1's loop in main.c
-  (`frank_video_pump()` before each render step); video_pio.c + hdmi_audio.c stay
-  for an A/B (-DVIDEO_FRANK=OFF), and -DVIDEO_LUT=ON runs the LUT on MURM2's HSTX
-  pins for the bench. The entry window must be 64 KB-aligned: it is the
+  (`frank_video_pump()` before each render step); -DVIDEO_LUT=ON runs the LUT on
+  MURM2's HSTX pins for the bench. The entry window must be 64 KB-aligned: it is the
   `.hdmi_lut` section at ORIGIN(RAM), src/pico/ld/frank_ram_first.ld (MURR's
   linker script takes it in there; the SDK's `.bss.frank_video_lut` and the old
   `.bss.hdmi_lut_window` both). Entries come from tables of balanced character
-  pairs (tmds_pio.h, tmds_pair.h); hires pairs of different colours use
+  pairs (MURR's tmds_pio.h, tmds_pair.h); hires pairs of different colours use
   per-lane [16][16] tables whose second character may be off by up to 4 levels
   to keep each pair DC-balanced. The word format was checked bit-for-bit
   against pico-speccy's hdmi_pack3_pio / hdmi_pins_pio for the PICO_DV pin map;
-  the SDK's `tests/tmds_lut_test` (build-host/tmds_test before) decodes all 4096
+  the SDK's `tests/tmds_lut_test` (build-host/tmds_test before, gone) decodes all 4096
   colours like a receiver and checks the lookup lines against the CPU encoder
   word for word, at our knob setting too (`tmds_lut_test_amiga`).
 - **Video > Output > Mode** (video_modes.c, pico-speccy's VM_* numbers and timings in
@@ -88,25 +87,24 @@
   scanout has its rows: HSTX needs a pixel clock of clk_sys / 5, 10, 15 or 20
   (800x600 at 50 Hz: 37.8 MHz at 378, 50.4 at 252/504); the PIO HDMI a divider of a
   whole or half number (800x600 at 50 Hz: 37.8 at 378, 33.6 at 504, none at 252), its
-  lookup line a runtime tl_layout_t (tmds_lut.h: black borders are TL_E_BLACK,
-  tmds_test lays out every mode at every clock from video_modes.c and checks it); VGA runs 800x600 at VESA's 60 Hz (42 MHz, 1108 x
+  lookup line a runtime tl_layout_t (MURR's tmds_lut.h: black borders are TL_E_BLACK); VGA runs 800x600 at VESA's 60 Hz (42 MHz, 1108 x
   628). A 50 Hz mode paces the emulation by its frames, 60 Hz by its lines in 20
   ms: a moving cut, as pico-speccy's V-Sync off. A new mode is kept only once
   confirmed: the commit writes the old ones to vmode_pending.nvs (F_VMODE) and the
   boot that finds it asks for 15 s, then reverts and reboots.
-- **HSTX lines use no RAW_REPEAT / TMDS_REPEAT** (video_hstx.c): every control
+- **HSTX lines used no RAW_REPEAT / TMDS_REPEAT** (the old video_hstx.c): every control
   period is a RAW run, one word per pixel, as pico-speccy paces its blank lines; a
   black picture line is TMDS from a zero line. With RAW_REPEAT | 688 (640x480's
   blank-line back porch + width) the blank lines played ~300 px, the frame ran at
   63 Hz and no display locked (PCp2, MURM2: HSTX had never shown a picture); split
   into runs of 255 the stream fell apart. Lines/s per mode is the check.
   **Superseded (2026-12-11):** the HSTX boards now run MURR's scanout
-  (video_frank.c, VIDEO_FRANK; external/murr `drivers/video/hstx/psx_video.c`),
+  (video_frank.c; external/murr `drivers/video/hstx/psx_video.c`),
   whose command lists do use RAW_REPEAT (blank lines as one repeat of back porch +
   width, 756 at 720x576), and m2p2 shows the picture and plays the sound with it, in
   every mode of the menu, with scanlines and the picture position. So the 2026-10-29
   failure was in video_hstx.c's own lists, not in RAW_REPEAT as such; video_hstx.c
-  stays in the tree (-DVIDEO_FRANK=OFF) only for an A/B.
+  is gone since video-v2 phase 6 (2026-12-13).
 - **No DMA reads from PSRAM while the PIO TMDS scanout runs** (PICO_DV): the DMA
   has one read master, a PSRAM read stalls it for hundreds of ns, the video
   channel starves and HDMI drops (tried: a per-line bitplane prefetch, hires
