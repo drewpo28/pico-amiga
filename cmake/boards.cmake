@@ -50,11 +50,11 @@ if(W_SUFFIX)
         "modifier comes with its network support); build the carrier without the suffix")
 endif()
 # No SDK console: the log is Debug > UART log (dbg_uart.c, a run-time setting on a
-# pin the PS/2 keyboard may share), USB is the input host (our TinyUSB).  The clock,
+# pin the PS/2 keyboard may share), USB is the input host (MURR's frank_input).  The clock,
 # the PSRAM speed and the core voltage are the card's settings: the SDK's boot does
 # nothing board-specific (FRANK_RUNTIME_BOARD), main.c applies them.
 set(FRANK_CONSOLE none CACHE STRING "MURR console (none: dbg_uart.c is the log)")
-set(FRANK_USB_HOST none CACHE STRING "MURR USB host (none: our TinyUSB host)")
+set(FRANK_USB_HOST native CACHE STRING "MURR USB host (the native port)" FORCE)
 set(FRANK_RUNTIME_BOARD ON CACHE BOOL "MURR: the clock and PSRAM speed come from the settings")
 set(MURR_SUBMODULE ${CMAKE_CURRENT_LIST_DIR}/../external/murr)
 if(NOT EXISTS ${MURR_SUBMODULE}/cmake/board.cmake)
@@ -168,8 +168,9 @@ else()  # MURM
 endif()
 # MURM2_WS: the pad data pins land on GPIO40/41, beyond pio1's reach (PS/2 pins it
 # to gpio_base 0), so the pad takes pio2 (unused: HSTX video, no radio driver).
+set(NESPAD_PIO_NUM 1)
 if(CARRIER STREQUAL "MURM2" AND W_SUFFIX STREQUAL "_WS")
-    list(APPEND BOARD_DEFS NESPAD_PIO=pio2)
+    set(NESPAD_PIO_NUM 2)
 endif()
 list(APPEND BOARD_DEFS PICO_DEFAULT_LED_PIN=${W_LED_PIN})
 

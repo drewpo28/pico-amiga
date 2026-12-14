@@ -1,6 +1,6 @@
 // Input: USB HID keyboards, mice, gamepads and XInput pads, PS/2 keyboards and
-// NES/SNES pads, through pico-speccy's drivers (src/pico/drivers/usbhost, input,
-// ps2kbd, nespad) and its funnel: every keyboard becomes HID reports, every
+// NES/SNES pads, through MURR's frank_input (input_devices.cpp) and pico-speccy's
+// funnel (src/pico/drivers/input): every keyboard becomes HID reports, every
 // report becomes fabgl virtual keys (process_kbd_report / map_key /
 // kbdExtraMapping, taken from pico-speccy's main.cpp), and every pad pushes
 // VK_DPAD_* / VK_MENU_* into the same queue.  input_frame() drains that queue
@@ -275,7 +275,7 @@ static mod2key_t mod2key[] = {
     { KEYBOARD_MODIFIER_LEFTGUI,    fabgl::VirtualKey::VK_LGUI},
 };
 
-// The one funnel for USB (hid_app.cpp) and PS/2 (Ps2Kbd_Mrmltr) keyboards, and
+// The one funnel for the USB and PS/2 keyboards (input_devices.cpp), and
 // for the SDL keyboard on the PC (host/sdl).
 void process_kbd_report(
     hid_keyboard_report_t const *report,
@@ -635,7 +635,7 @@ void input_frame(void) {
                              (on(JOY_A_PLAY) ? AMIGA_PAD_PLAY : 0) | (on(JOY_A_RWD) ? AMIGA_PAD_RWD : 0) |
                              (on(JOY_A_FFW) ? AMIGA_PAD_FFW : 0)));
 
-    // Port 1 mouse: hid_app.cpp accumulates Mouse::x / y (y up-positive).
+    // Port 1 mouse: input_devices.cpp accumulates Mouse::x / y (y up-positive).
     static int32_t last_x, last_y;
     const int32_t x = Mouse::x, y = Mouse::y;
     int kx, ky;
@@ -663,7 +663,13 @@ void input_request_reset(void) { reset_req = true; }
 // ---- the menu's keyboard (ui/UiPlatform.h) ---------------------------------------
 namespace nm {
 bool uiKeyAvailable() { return kbd.virtualKeyAvailable() != 0; }
-bool uiReadKey(fabgl::VirtualKeyItem* k) { return kbd.getNextVirtualKey(k, 0); }
+// A pad's B (VK_MENU_BACK) is Esc to every screen: a level up, a dialog cancelled.
+// The emulation never sees it (input_frame drops the menu's own keys).
+bool uiReadKey(fabgl::VirtualKeyItem* k) {
+    if (!kbd.getNextVirtualKey(k, 0)) return false;
+    if (k->vk == fabgl::VirtualKey::VK_MENU_BACK) k->vk = fabgl::VirtualKey::VK_ESCAPE;
+    return true;
+}
 fabgl::Keyboard* uiKeyboard() { return &kbd; }
 }
 

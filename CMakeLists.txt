@@ -22,9 +22,8 @@ cmake_minimum_required(VERSION 3.13)
 include(cmake/boards.cmake)          # before the SDK: it picks the board (MURR's PICO_BOARD)
 # 16 MB of flash on every board: the built-in ROMs (cmake/roms.cmake) live there.
 set(PICO_FLASH_SIZE_BYTES "16 * 1024 * 1024")
-# TinyUSB 0.21 (pico-speccy's copy): its host stack and xinput_host.c are what the
-# input drivers were tuned against. Must be set before pico_sdk_init().
-set(PICO_TINYUSB_PATH ${CMAKE_CURRENT_LIST_DIR}/external/tinyusb)
+# TinyUSB is MURR's (0.21 with pico-speccy's host patches: cmake/board.cmake sets
+# PICO_TINYUSB_PATH), as is the input driver on it (frank_input).
 include(pico_sdk_import.cmake)
 project(pico_amiga C CXX ASM)
 set(CMAKE_C_STANDARD 11)
@@ -128,34 +127,31 @@ add_executable(pico-amiga
     src/pico/ui/UiLogo.c
     src/pico/ui/UiPlatform.cpp
     src/pico/ui/UiStats.cpp
-    # Input drivers from pico-speccy (PICO-AMIGA: marks local changes).
-    src/pico/drivers/usbhost/hid_app.cpp
-    src/pico/drivers/usbhost/joy_hid.cpp
-    src/pico/drivers/usbhost/xinput_host.c
-    src/pico/drivers/usbhost/hid_ri.c
-    src/pico/drivers/usbhost/hid_rip.c
+    # pico-speccy's keyboard layer (fabgl virtual keys) over MURR's input.
     src/pico/drivers/input/keyboard.cpp
     src/pico/drivers/input/codepages.cpp
-    src/pico/drivers/ps2kbd/ps2kbd_mrmltr.cpp
-    src/pico/drivers/nespad/nespad.cpp
     # Audio drivers from pico-speccy.
     src/pico/drivers/audio/audio.c
     src/pico/drivers/audio/pcm5122_init.c
 )
 include(cmake/roms.cmake)
 amiga_builtin_roms(pico-amiga)
-pico_generate_pio_header(pico-amiga ${CMAKE_CURRENT_LIST_DIR}/src/pico/drivers/ps2kbd/ps2kbd_mrmltr.pio)
 pico_generate_pio_header(pico-amiga ${CMAKE_CURRENT_LIST_DIR}/src/pico/drivers/audio/audio_i2s.pio)
 if(VIDEO STREQUAL "PIO")
     target_compile_definitions(pico-amiga PRIVATE VIDEO_PIO=1)   # the menu's PIO-only rows, VGA's spare
 endif()
 target_sources(pico-amiga PRIVATE src/pico/video_frank.c)   # HDMI and VGA (MURR's)
-target_link_libraries(pico-amiga frank_video)
+target_link_libraries(pico-amiga frank_video frank_input)
+# MURR's input as our drivers had it: each modifier key its own (the right Amiga
+# key, the right Alt), no PS/2 mouse (its pins are the NES pad's on MURM and the UART
+# log's on MURM2), PS/2 and the NES pads on pio1 (pio0 is the video's).
+target_compile_definitions(pico-amiga PRIVATE FRANK_USB_KBD_EXACT_MODS=1 FRANK_INPUT_NO_MOUSE=1
+    FRANK_PIO_PS2=1 FRANK_PIO_NESPAD=${NESPAD_PIO_NUM})
 if(VIDEO STREQUAL "PIO")
     target_compile_definitions(pico-amiga PRIVATE FRANK_HDMI_AUDIO_RING=512)   # 10.7 ms at 48 kHz
 endif()
 target_include_directories(pico-amiga PRIVATE src/pico src/pico/ui src/pico/drivers
-    src/pico/drivers/usbhost src/pico/drivers/input external)
+    src/pico/drivers/input external)
 target_compile_definitions(pico-amiga PRIVATE ${BOARD_DEFS}
     CPU_MHZ=${CPU_MHZ} PORT_VERSION="${PORT_VERSION}" CONFIG_BOARD_TAG="${BOARD_TAG}"
     # MURR's platform, built into this target: the SDK board header's clock
@@ -181,11 +177,8 @@ target_compile_definitions(pico-amiga PRIVATE ${AMIGA_FATFS_DEFS}
 target_compile_options(pico-amiga PRIVATE -Wall -Wextra -Wno-unused-parameter)
 # Third-party code (pico-speccy's drivers): keep its warnings out of ours.
 set_source_files_properties(
-    src/pico/drivers/usbhost/hid_app.cpp src/pico/drivers/usbhost/joy_hid.cpp
-    src/pico/drivers/usbhost/xinput_host.c src/pico/drivers/usbhost/hid_ri.c
-    src/pico/drivers/usbhost/hid_rip.c src/pico/drivers/input/keyboard.cpp
-    src/pico/drivers/input/codepages.cpp src/pico/drivers/ps2kbd/ps2kbd_mrmltr.cpp
-    src/pico/drivers/nespad/nespad.cpp
+    src/pico/drivers/input/keyboard.cpp src/pico/drivers/input/codepages.cpp
+    ${MURR_SUBMODULE}/drivers/input/ps2/ps2.c ${MURR_SUBMODULE}/drivers/input/usbhid/xinput_host.c
     src/pico/drivers/audio/audio.c src/pico/drivers/audio/pcm5122_init.c
     PROPERTIES COMPILE_OPTIONS "-w")
 # The menu's node/option tables leave trailing fields to their zero default (the
@@ -200,7 +193,6 @@ target_link_libraries(pico-amiga
     pico_stdlib pico_multicore
     hardware_clocks hardware_dma hardware_pwm hardware_vreg hardware_pio hardware_i2c
     hardware_adc hardware_flash hardware_exception
-    tinyusb_host
 )
 # MURR: the platform (frank_platform), no stdio (FRANK_CONSOLE none), the
 # linker script with an 8 KB main stack (ours was 4 KB in SCRATCH_Y spilling into

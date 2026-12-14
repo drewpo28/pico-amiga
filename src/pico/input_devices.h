@@ -5,7 +5,7 @@
 #include "tusb.h"                       // hid_keyboard_report_t, HID_KEY_*, KEYBOARD_MODIFIER_*
 #include "drivers/input_glue.h"
 
-// Pad state shared with hid_app.cpp / joy_hid.cpp (they diff against it).
+// The second NES pad's state (input_devices.cpp).
 struct input_bits_t {
     bool a: true;
     bool b: true;

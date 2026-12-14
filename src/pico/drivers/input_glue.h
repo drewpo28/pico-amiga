@@ -12,7 +12,7 @@ namespace Debug {
     inline void log(const char *, ...) {}
 }
 
-// The HID mouse, accumulated by hid_app.cpp's mouse_apply().
+// The mouse, accumulated by input_devices.cpp's mouse_poll().
 namespace Mouse {
     extern bool    seen;
     extern bool    buttonL, buttonR, buttonM;

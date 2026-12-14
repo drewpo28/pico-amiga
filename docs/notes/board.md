@@ -29,10 +29,14 @@
 
 ## Drivers
 
-- `src/pico/drivers/` are pico-speccy's drivers (USB HID/XInput, fabgl VK keyboard
-  queue, PS/2, NES pad, SD); local changes are marked `PICO-AMIGA:`, and
-  `drivers/input_glue.h` stands in for pico-speccy's Config/Debug/ESPectrum.
-  `external/tinyusb` is pico-speccy's TinyUSB 0.21 copy (PICO_TINYUSB_PATH).
+- The SD card, FatFs, USB (TinyUSB 0.21 with pico-speccy's host patches), PS/2 and
+  the NES pads are MURR's (`frank_storage`, `frank_input`). `src/pico/input_devices.cpp`
+  turns `frank_input`'s events into what pico-speccy's keyboard layer takes (HID
+  reports, the pads' virtual keys, the Mouse counters); it sets the PS/2 keyboard's
+  pin and the NES pads' pins at run time (the UART log, the ZERO2 DAC board, our
+  pad wiring). `src/pico/drivers/` keeps pico-speccy's fabgl VK keyboard queue and the
+  audio drivers; local changes are marked `PICO-AMIGA:`, and `drivers/input_glue.h`
+  stands in for pico-speccy's Config/Debug/ESPectrum.
   Boards and pins: `cmake/boards.cmake` (same names and GPIOs as pico-speccy).
 
 ## Releases

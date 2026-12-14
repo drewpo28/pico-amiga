@@ -40,7 +40,7 @@ if(SDL2_FOUND)
     set(CMAKE_CXX_STANDARD 17)
     set(SDL_DIR ${CMAKE_CURRENT_LIST_DIR}/sdl)
     # HID_KEY_* usage ids from TinyUSB's hid.h, so the PC and the board share them.
-    file(STRINGS ${ROOT}/external/tinyusb/src/class/hid/hid.h HID_KEY_LINES REGEX "^#define HID_KEY_")
+    file(STRINGS ${ROOT}/external/murr/drivers/input/tinyusb/src/class/hid/hid.h HID_KEY_LINES REGEX "^#define HID_KEY_")
     string(REPLACE ";" "\n" HID_KEY_TEXT "${HID_KEY_LINES}")
     file(WRITE ${CMAKE_BINARY_DIR}/gen/host_hid_keys.h "#pragma once\n${HID_KEY_TEXT}\n")
 

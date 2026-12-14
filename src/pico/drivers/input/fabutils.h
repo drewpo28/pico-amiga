@@ -1506,6 +1506,7 @@ enum VirtualKey {
   VK_MENU_ENTER,
   VK_MENU_HOME,
   VK_MENU_BS,
+  VK_MENU_BACK,       // PICO-AMIGA: a pad's B in the menu; uiReadKey hands it out as VK_ESCAPE
 
   VK_VOLUMEUP,        /**< Volume UP */
   VK_VOLUMEDOWN,      /**< Volume DOWN */
