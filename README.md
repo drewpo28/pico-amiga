@@ -242,7 +242,7 @@ their licences:
 | USB host | TinyUSB (MIT), Ha Thach; XInput from usb64 (MIT), Ryan Wendland |
 | Keyboard queue | FabGL, Fabrizio Di Vittorio |
 | PS/2, VGA | the Murmulator community |
-| I2S audio | Vincent Mistler (MIT) |
+| Audio output (I2S, PWM, PCM5122, HDMI) | [MURR](https://github.com/rh1tech/murr) (MIT), Mikhail Matveev |
 | HSTX scanout structure | Raspberry Pi pico-examples (BSD-3) |
 | LHA unpacker | written for pico-amiga after LHa (Haruyasu Yoshizaki) and ar002 (Haruhiko Okumura) |
 | WHDLoad (built in when present at build time) | Bert Jahn, see below |

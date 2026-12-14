@@ -307,7 +307,7 @@ void amiga_set_drives(int n) { floppy_set_drives(n); }
 int amiga_lace_field(void) { return denise_lace() ? (A.lof ? 0 : 1) : -1; }
 void amiga_set_hdf(int unit, const amiga_disk_t *disk) { ide_insert(unit, disk); ide_reset(); }
 void amiga_floppy_status(amiga_floppy_t *st) { floppy_status(st); }
-// Read from the output IRQs (audio_out.c, hdmi_audio.c), hence AMIGA_HOT.
+// Read from the output IRQ (audio_out.c's pump), hence AMIGA_HOT.
 AMIGA_HOT uint32_t amiga_audio_write_pos(void) { return paula_audio_pos(); }
 
 // ---- reset / init -------------------------------------------------------------

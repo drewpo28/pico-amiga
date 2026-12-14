@@ -130,26 +130,31 @@ add_executable(pico-amiga
     # pico-speccy's keyboard layer (fabgl virtual keys) over MURR's input.
     src/pico/drivers/input/keyboard.cpp
     src/pico/drivers/input/codepages.cpp
-    # Audio drivers from pico-speccy.
-    src/pico/drivers/audio/audio.c
-    src/pico/drivers/audio/pcm5122_init.c
 )
 include(cmake/roms.cmake)
 amiga_builtin_roms(pico-amiga)
-pico_generate_pio_header(pico-amiga ${CMAKE_CURRENT_LIST_DIR}/src/pico/drivers/audio/audio_i2s.pio)
 if(VIDEO STREQUAL "PIO")
     target_compile_definitions(pico-amiga PRIVATE VIDEO_PIO=1)   # the menu's PIO-only rows, VGA's spare
 endif()
 target_sources(pico-amiga PRIVATE src/pico/video_frank.c)   # HDMI and VGA (MURR's)
-target_link_libraries(pico-amiga frank_video frank_input)
+target_link_libraries(pico-amiga frank_video frank_input frank_audio)
 # MURR's input as our drivers had it: each modifier key its own (the right Amiga
 # key, the right Alt), no PS/2 mouse (its pins are the NES pad's on MURM and the UART
 # log's on MURM2), PS/2 and the NES pads on pio1 (pio0 is the video's).
 target_compile_definitions(pico-amiga PRIVATE FRANK_USB_KBD_EXACT_MODS=1 FRANK_INPUT_NO_MOUSE=1
     FRANK_PIO_PS2=1 FRANK_PIO_NESPAD=${NESPAD_PIO_NUM})
-if(VIDEO STREQUAL "PIO")
-    target_compile_definitions(pico-amiga PRIVATE FRANK_HDMI_AUDIO_RING=512)   # 10.7 ms at 48 kHz
+# MURR's sound (audio_out.c pumps it): one 512-frame ring for every output (HDMI's
+# is the same storage: 10.7 ms at 48 kHz), 64-frame DMA blocks (I2S, PWM), the
+# PCM5122 board probed before PS/2 takes its pins (ZERO2: the keyboard then moves).
+# I2S on pio2, beside nothing; on MURM2_WS pio2 is the NES pad's at GPIO 16-47
+# and the DAC is on 9-11: pio1 there.
+if(NESPAD_PIO_NUM EQUAL 2)
+    set(I2S_PIO_NUM 1)
+else()
+    set(I2S_PIO_NUM 2)
 endif()
+target_compile_definitions(pico-amiga PRIVATE FRANK_AUDIO_RING=512 FRANK_HDMI_AUDIO_RING=512
+    FRANK_AUDIO_DMA_FRAMES=64 FRANK_AUDIO_HAT_WITH_PS2=1 FRANK_PIO_I2S=${I2S_PIO_NUM})
 target_include_directories(pico-amiga PRIVATE src/pico src/pico/ui src/pico/drivers
     src/pico/drivers/input external)
 target_compile_definitions(pico-amiga PRIVATE ${BOARD_DEFS}
@@ -179,7 +184,6 @@ target_compile_options(pico-amiga PRIVATE -Wall -Wextra -Wno-unused-parameter)
 set_source_files_properties(
     src/pico/drivers/input/keyboard.cpp src/pico/drivers/input/codepages.cpp
     ${MURR_SUBMODULE}/drivers/input/ps2/ps2.c ${MURR_SUBMODULE}/drivers/input/usbhid/xinput_host.c
-    src/pico/drivers/audio/audio.c src/pico/drivers/audio/pcm5122_init.c
     PROPERTIES COMPILE_OPTIONS "-w")
 # The menu's node/option tables leave trailing fields to their zero default (the
 # pico-speccy style), its labels are cut to fit on purpose (snprintf), and

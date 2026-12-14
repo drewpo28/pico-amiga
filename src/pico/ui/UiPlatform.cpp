@@ -6,7 +6,6 @@
 #include "input.h"
 #include "machine.h"
 #include "audio_out.h"
-#include "hdmi_audio.h"
 extern "C" {
 #include "video.h"
 }
@@ -102,9 +101,6 @@ extern "C" void settings_apply_sd(void) { sdcard_set_high_speed(Config::sd_high_
 
 extern "C" void settings_apply_sound(void) {
     audio_set_volume(Config::volume * 16);
-    // HDMI carries the sound only when picked: DVI monitors do not work with
-    // sound in the signal, so Auto leaves it off.
-    hdmi_audio_set_enabled(settings_audio_out() == 3);
     // Audio > Filter / Stereo separation / Drive sound, and the floppy's speed
     // (Devices > Floppy drives): the core's, kept across its resets.
     amiga_set_audio_filter(Config::audio_filter);

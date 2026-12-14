@@ -8,7 +8,6 @@
 #include "ui/ui.h"
 #include "audio_out.h"
 #include "video.h"
-#include "hdmi_audio.h"
 
 // The QMI SCK a limit gives: clk_sys over the smallest whole divider that keeps
 // under it, never below 2 (MURR's rule, platform/clocks.c and psram.c).
@@ -57,7 +56,7 @@ void perf_log_frame(uint32_t emu_us, bool skipped) {
     c1irq_last = c1irq; c1enc_last = c1enc;
     uint32_t hold, skip, full, starve, qmin;                // audio, this second
     audio_out_counts(&hold, &skip);
-    hdmi_audio_counts(&full, &starve, &qmin);
+    audio_out_ring_counts(&full, &starve, &qmin);
     const uint32_t dh = hold - hold_last, ds = skip - skip_last, df = full - full_last, dst = starve - starve_last;
     hold_last = hold; skip_last = skip; full_last = full; starve_last = starve;
     const uint32_t emu_avg = emu_sum / frames, emu10 = emu_avg / 100;

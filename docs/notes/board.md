@@ -34,9 +34,19 @@
   turns `frank_input`'s events into what pico-speccy's keyboard layer takes (HID
   reports, the pads' virtual keys, the Mouse counters); it sets the PS/2 keyboard's
   pin and the NES pads' pins at run time (the UART log, the ZERO2 DAC board, our
-  pad wiring). `src/pico/drivers/` keeps pico-speccy's fabgl VK keyboard queue and the
-  audio drivers; local changes are marked `PICO-AMIGA:`, and `drivers/input_glue.h`
-  stands in for pico-speccy's Config/Debug/ESPectrum.
+  pad wiring). `src/pico/drivers/` keeps pico-speccy's fabgl VK keyboard queue; local
+  changes are marked `PICO-AMIGA:`, and `drivers/input_glue.h` stands in for
+  pico-speccy's Config/Debug/ESPectrum.
+- The sound is MURR's too (`frank_audio`: PWM by DMA, I2S on PIO by DMA, the PCM5122
+  board, HDMI), one output picked at boot (Audio > Output). `src/pico/audio_out.c`
+  pumps it from a 1 ms alarm (core 0, in RAM): `audio_reader.h` reads the Paula ring
+  at the output's rate (31300 Hz on PWM / I2S, 48 kHz on HDMI), steering its rate
+  about the ring's fill, with the volume (Q8) and the DACs' half scale; MURR's ring
+  (512 frames, HDMI's the same storage) is kept two DMA blocks deep (64 frames each:
+  `FRANK_AUDIO_DMA_FRAMES`). Any output but HDMI leaves the link DVI (no data
+  islands). The pins are ours (`frank_audio_set_pins`: a WS module's 40-42), I2S on
+  pio2 (pio1 on MURM2_WS, whose pio2 is the NES pad's at GPIO 16-47); the PCM5122
+  board is probed once before PS/2 takes its pins (`FRANK_AUDIO_HAT_WITH_PS2`).
   Boards and pins: `cmake/boards.cmake` (same names and GPIOs as pico-speccy).
 
 ## Releases
@@ -175,7 +185,7 @@ MURR's linker script; m68kconf.h M68KI_HOT_SECTION; board_load_cpu_overlay()
 copies the running CPU's set from flash at amiga_set_cpu; the heap starts at the
 window's end): the window is the larger set, 20.7 KB, not the sum of 32 KB, and
 the 68EC020's set can grow to the window for free.  The audio ring (16 KB) moved
-to PSRAM at +2 MB + 32 KB (Paula writes it, the audio tick reads it, no DMA).
+to PSRAM at +2 MB + 32 KB (Paula writes it, the audio pump reads it, no DMA).
 Heap on PICO_DV: 19 -> 50 KB.  (Before 2026-12-11 the fragments were pico-sdk
 2.3 `.incl` overrides, which ninja did not track: a change needed the ELF
 deleted.  MURR's `frank_linker_fragments()` adds them as link dependencies.)

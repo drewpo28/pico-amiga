@@ -42,7 +42,7 @@ static inline uint32_t video_dim(uint32_t c, int s) {
 }
 
 // Start scanout. Call on the core that will own the DMA IRQ (core 1).  HDMI also
-// carries the sound in its data islands, fed by audio_out.c's tick (hdmi_audio.h).
+// carries the sound in its data islands when Audio > Output is HDMI (audio_out.c).
 void video_start(const amiga_row_t *framebuffer);
 
 // Number of output frames completed.

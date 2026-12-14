@@ -79,7 +79,12 @@ our audio drivers stay for now) and the W / WS modifier still open.** Read from 
    `audio_out.c` steers the PIO's Q8 divider against its own sample alarm. Needs a
    fractional divider and a trim call (`frank_audio_consumed()` already measures the
    real rate). pico-speccy's 31250 is exact and unaffected.
-3. **Volume.** `frank_audio_set_volume()` is a right shift (powers of two); pico-amiga's
+   **Done 2026-12-14, differently:** the I2S divider is 8.8 already (31300.3 Hz at
+   504 MHz; only the ES8311's MCLK path is integer). pico-amiga pumps MURR's ring
+   from a 1 ms alarm, as deep as it should be, and its reader steers against the
+   Paula ring: the output's own clock sets the pace, no trim needed.
+3. **Volume.** (Done 2026-12-14: pico-amiga applies its Q8 in its pump, MURR's
+   shift stays 0.) `frank_audio_set_volume()` is a right shift (powers of two); pico-amiga's
    is Q8 and applies to HDMI too. A Q8 gain in the SDK's mixer.
 4. **Stacks.** The main stack is a parameter already (`frank_linker_script(STACK_KB
    4..64)`, 32 by default, in its own region at the top of RAM); core 1's 16 KB in main
@@ -89,7 +94,8 @@ our audio drivers stay for now) and the W / WS modifier still open.** Read from 
 5. **Boot guard.** Three failed boots in a row end in BOOTSEL (`frank_boot_ok()` clears
    the count). An emulator that crashes on a bad ROM or config must call `boot_ok`
    before it loads either, and the mode revert after 15 s stays the firmware's.
-6. **PCM5122 before PS/2.** On ZERO2 the HAT's I2C (2 / 3) shares the PS/2 pins;
+6. **PCM5122 before PS/2.** (Done 2026-12-14: `FRANK_AUDIO_HAT_WITH_PS2`, the HAT
+   probed once a boot and the answer kept.) On ZERO2 the HAT's I2C (2 / 3) shares the PS/2 pins;
    pico-amiga probes the DAC first (`audio_out_pcm5122_present()`), the SDK probes it
    inside `frank_audio_init()`. The order is the firmware's; `frank_input_init()` after
    `frank_audio_init()`.

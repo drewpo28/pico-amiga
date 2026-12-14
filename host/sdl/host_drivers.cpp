@@ -161,7 +161,6 @@ static void audio_cb(void *, Uint8 *stream, int len) {
 extern "C" bool audio_out_pcm5122_present(void) { return false; }
 volatile int16_t audio_volume_q8 = 256;
 extern "C" void audio_set_volume(int q8) { audio_volume_q8 = (int16_t)(q8 < 0 ? 0 : q8 > 256 ? 256 : q8); }
-extern "C" void hdmi_audio_set_enabled(bool) {}
 extern "C" void sdcard_reclock(void) {}
 extern "C" void sdcard_set_high_speed(int) {}
 extern "C" { volatile uint8_t g_sd_hs_mode = 0; volatile uint32_t g_sd_sck_hz = 0; }
@@ -183,7 +182,7 @@ extern "C" void audio_out_start(const int16_t *ring, uint32_t frames, int) {
 extern "C" const char *audio_out_name(void) { return "SDL"; }
 extern "C" uint32_t audio_out_isr_cycles(void) { return 0; }
 extern "C" void audio_out_counts(uint32_t *hold, uint32_t *skip) { *hold = *skip = 0; }
-extern "C" void hdmi_audio_counts(uint32_t *full, uint32_t *starve, uint32_t *min_depth) { *full = *starve = *min_depth = 0; }
+extern "C" void audio_out_ring_counts(uint32_t *full, uint32_t *starve, uint32_t *min_depth) { *full = *starve = *min_depth = 0; }
 
 // ---- input_devices.h: SDL keyboard reports and mouse --------------------------------
 static std::mutex s_kmx;

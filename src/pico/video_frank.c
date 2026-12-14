@@ -10,9 +10,8 @@
 // the palette's two halves; Video > Picture > Scanlines is the line's DIM flag.
 // Video > Output > Mode is a mode of the SDK's catalogue (vm_to_frank), the
 // window video_mode_window()'s in the SDK's terms, the pacing the SDK's line
-// counter.  The sound takes the SDK's HDMI audio ring at 48 kHz: audio_out.c's
-// 31.3 kHz tick is upsampled here (a Bresenham) and the producer's rate steered
-// +-1 % to keep the ring half full.
+// counter.  The sound, when Audio > Output is HDMI, is MURR's frank_audio at
+// 48 kHz, fed by audio_out.c; any other output leaves the link DVI.
 // The HDMI pins are the SDK board header's (the platform is the SDK's too: main.c).
 // VGA on the same pins is the SDK's too (FRANK_VIDEO_OUT=auto: vga_scan on PIO, the
 // catalogue's VGA rows, the same lines; video.c's probe picks): no HDMI sound then.
@@ -21,7 +20,6 @@
 #include "pico.h"
 #include "hardware/sync.h"
 #include "amiga.h"
-#include "hdmi_audio.h"
 #include "ui/ui.h"
 #include "board.h"
 #include "frank/video.h"
@@ -88,61 +86,13 @@ void hdmi_window_changed(void) {
     if (fb) apply_window();
 }
 
-// ---- sound: the tick's samples into the SDK's ring at 48 kHz ---------------------
-#define FS 48000u
-#define UP_IN  FS                     // one input interval (up_pos << 16 stays in 32 bits)
-#define UP_OUT AMIGA_AUDIO_RATE       // one output step, steered +-1 %
-static volatile bool au_active, au_enabled = true;
-static uint32_t up_pos, up_step = UP_OUT;
-static int16_t  up_l, up_r;
-static uint32_t up_buf[4];
-static int      up_n;
-static volatile uint32_t au_full, au_min = ~0u;
-
-void hdmi_audio_set_enabled(bool on) { au_enabled = on; }
-
-void hdmi_audio_counts(uint32_t *full, uint32_t *starve, uint32_t *min_depth) {
-    *full = au_full;
-    *starve = frank_hdmi_audio_starved();   // frames the output wanted and the ring did not hold
-    *min_depth = au_min == ~0u ? 0 : au_min;
-    au_min = ~0u;
-}
-
-// audio_out.c's tick (a core 0 IRQ), one sample at AMIGA_AUDIO_RATE.
-void __not_in_flash_func(hdmi_audio_push)(int16_t l, int16_t r) {
-    if (!au_active || !au_enabled) return;
-    while (up_pos <= UP_IN) {
-        const int32_t f = (int32_t)((up_pos << 16) / UP_IN);
-        const int16_t ol = (int16_t)(up_l + (((l - up_l) * f) >> 16));
-        const int16_t or_ = (int16_t)(up_r + (((r - up_r) * f) >> 16));
-        up_buf[up_n++] = (uint16_t)ol | (uint32_t)(uint16_t)or_ << 16;
-        if (up_n == 4) {
-            up_n = 0;
-            const unsigned room = frank_hdmi_audio_free();
-            if (room < 4) au_full += 4;
-            else frank_hdmi_audio_write(up_buf, 4);
-            // The ring plays on the pixel clock, the tick on the 1 MHz timer:
-            // steer the producer about the ring's middle (+-1 %, as the old
-            // per-line credit), and note the shallowest the ring got.
-            const unsigned depth = FRANK_HDMI_AUDIO_RING - room;
-            if (depth < au_min) au_min = depth;
-            if (depth > FRANK_HDMI_AUDIO_RING * 11 / 20) up_step = UP_OUT * 101 / 100;   // fewer outputs
-            else if (depth < FRANK_HDMI_AUDIO_RING * 9 / 20) up_step = UP_OUT * 99 / 100;
-        }
-        up_pos += up_step;
-    }
-    up_pos -= UP_IN;
-    up_l = l;
-    up_r = r;
-}
-
 // ---- the back-end (video.h) -----------------------------------------------------
 void hdmi_start(const amiga_row_t *framebuffer) {
     fb = framebuffer;
     frank_video_init();                        // claims its DMA channels (main.c leaves 0 and 1)
-    const bool vga = frank_video_output() == FRANK_VIDEO_OUTPUT_VGA;
-    frank_video_set_dvi(false);
-    frank_hdmi_audio_rate(FS);   // false on VGA: no sound over it (audio_out.c's analog outputs)
+    // HDMI with its data islands only when the sound goes there (frank_audio_init,
+    // audio_out.c, sets it again): the link starts as it will stay.
+    frank_video_set_dvi(settings_audio_out() != 3);
 #ifdef VIDEO_PIO
     // Video > Output > Capture card mode (the LUT's colour snap): read once, at boot.
     frank_video_set_colour_snap(settings_hdmi_capture());
@@ -164,8 +114,6 @@ void hdmi_start(const amiga_row_t *framebuffer) {
     video_cur_timing.v_sync = t->v_sync;     video_cur_timing.v_bp = t->v_bp;
     video_cur_timing.hz = t->hz;
     apply_window();
-    up_pos = 0; up_n = 0; up_step = UP_OUT;
-    au_active = !vga;
     frank_video_start();                       // the line IRQ on this core
 }
 
