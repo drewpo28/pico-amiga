@@ -82,6 +82,14 @@ target_compile_definitions(amiga_core PRIVATE
     AMIGA_OVL=1    # Musashi's hot handler sets share one SRAM window (src/pico/ld, m68kconf.h)
     # The profile reads board_cycles()' counter in place (amiga_int.h, prof_switch).
     AMIGA_PROF_CYCCNT=0xE0001004u)
+# The PIO boards: Denise's playfield ring (4 KB) in SCRATCH_X, which MURR's linker
+# script leaves empty there (core 1's stack is in SCRATCH_Y, core 0's at the top of
+# main RAM): 4 KB more heap, PICO_DV's 8.9 -> 13 KB (its Snapshots menu panicked
+# "Out of memory" at 8.9). HSTX keeps 1.9 KB of its scanout in SCRATCH_X.
+if(VIDEO STREQUAL "PIO")
+    target_compile_definitions(amiga_core PRIVATE
+        "AMIGA_SCRATCH_X=__attribute__((section(\".scratch_x.amiga\")))")
+endif()
 
 include(external/fatfs/fatfs.cmake)
 include(src/pico/drivers/sdcard/sdcard.cmake)

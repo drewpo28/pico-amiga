@@ -8,6 +8,10 @@
 // Placement hook for the hottest functions (the firmware maps it to SRAM).
 #define AMIGA_HOT
 #endif
+#ifndef AMIGA_SCRATCH_X
+// Placement hook for one 4 KB table: the firmware puts it in a SRAM bank of its own.
+#define AMIGA_SCRATCH_X
+#endif
 
 #define U16BE(p)  ((uint16_t)(((p)[0] << 8) | (p)[1]))
 
