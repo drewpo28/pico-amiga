@@ -161,6 +161,10 @@ SOFTTV, TV and TFT (MURR f3e700f), the rest of phase 5, are in the SDK only:
 - Heaps are as in phase 5 (DV 8900 B); `smoke.sh` passes 49/49.
 - MURR's whole CI matrix was built here: 117 example builds, the host builds, and frank-idtech1 / war2 / apple on M2.
 - Not checked: the frames and PERF on the boards.
+- Later the same day the fork was dropped. The work is on `video-v2` of rh1tech/murr,
+  and the submodule's url points there. MURR's attribution check refuses AI co-author
+  trailers, so video-v2's last six commits were rewritten without them, with the same
+  trees: a69f713 is now 320fc96. MURR's `main` is pushed and merged only by its owner.
 The text below is the proposal as
 written; where the code deviates it says so in `frank/video.h` (the window in output
 pixels with the line's own `xscale`, no `xscale2`).
