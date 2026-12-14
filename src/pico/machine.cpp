@@ -1427,7 +1427,7 @@ struct WhdBuild {
     const char *img;
     char       *msg; unsigned msg_size;
     FIL         in, out, card_f;
-    DIR         dirs[WHD_WALK_DEPTH];
+    FFDIR       dirs[WHD_WALK_DEPTH];
     FILINFO     fi;
     WhdCard     card[WHD_CARD_MAX]; int ncard;
     whd_extra_t extra[WHD_EXTRA_MAX]; int nextra;
@@ -1493,7 +1493,7 @@ static void whd_walk(WhdBuild &b, const char *rel, int depth) {
     if (depth >= WHD_WALK_DEPTH) return;
     char dir[160];
     snprintf(dir, sizeof dir, WHD_DIR "%s%s", rel[0] ? "/" : "", rel);
-    DIR *d = &b.dirs[depth];
+    FFDIR *d = &b.dirs[depth];
     FILINFO *fi = &b.fi;
     if (f_opendir(d, dir) == FR_OK) {
         while (b.ncard < WHD_CARD_MAX && f_readdir(d, fi) == FR_OK && fi->fname[0]) {

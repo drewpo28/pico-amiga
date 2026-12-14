@@ -1,5 +1,5 @@
 // The FatFs API over the host filesystem: the host build's "SD card" is an ordinary
-// directory (host_root, default ~/pico-amiga, --root DIR). Replaces external/fatfs/ff.c,
+// directory (host_root, default ~/pico-amiga, --root DIR). Replaces FatFs's ff.c (MURR's),
 // so the whole firmware - browser, Config, snapshots, disk images, tapes - reads and
 // writes plain files on the PC.
 //
@@ -360,7 +360,7 @@ FRESULT f_expand(FIL* fp, FSIZE_t fsz, BYTE opt) {
     return FR_OK;
 }
 
-FRESULT f_opendir(DIR* dp, const TCHAR* path) {
+FRESULT f_opendir(FFDIR* dp, const TCHAR* path) {
     if (!dp) return FR_INVALID_OBJECT;
     std::lock_guard<std::recursive_mutex> lk(s_mx);
     dp->obj.fs = nullptr;
@@ -376,7 +376,7 @@ FRESULT f_opendir(DIR* dp, const TCHAR* path) {
     return FR_OK;
 }
 
-FRESULT f_closedir(DIR* dp) {
+FRESULT f_closedir(FFDIR* dp) {
     if (!dp || dp->obj.fs != &s_fs) return FR_INVALID_OBJECT;
     hd_close(dp->dir);
     dp->obj.fs = nullptr;
@@ -384,7 +384,7 @@ FRESULT f_closedir(DIR* dp) {
     return FR_OK;
 }
 
-FRESULT f_readdir(DIR* dp, FILINFO* fno) {
+FRESULT f_readdir(FFDIR* dp, FILINFO* fno) {
     if (!dp || dp->obj.fs != &s_fs) return FR_INVALID_OBJECT;
     if (!fno) { hd_rewind(dp->dir); return FR_OK; }
     struct stat st;

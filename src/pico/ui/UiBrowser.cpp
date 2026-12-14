@@ -76,7 +76,7 @@ static string lcExt(const string& name) {
 
 // Delete a folder and everything under it.
 static void deleteDirRecursive(const string& path) {
-    DIR d;
+    FFDIR d;
     FILINFO fi;
     if (f_opendir(&d, path.c_str()) == FR_OK) {
         while (f_readdir(&d, &fi) == FR_OK && fi.fname[0]) {
@@ -558,7 +558,7 @@ static bool indexCurrent() {
     Debug::log("UiBrowser: idx open=%d cached=%u\n", (int)s_idx.is_open(), (unsigned)s_idx.size());
     s_ndirs = 0; s_nfiles = 0;
 
-    DIR d;
+    FFDIR d;
     FILINFO fi;
     if (f_opendir(&d, s_dir.c_str()) != FR_OK) {
         Debug::log("UiBrowser: f_opendir failed\n");
@@ -981,7 +981,7 @@ static string runLoop() {
     };
 
     while (1) {                                       // per directory
-        DIR probe;
+        FFDIR probe;
         if (f_opendir(&probe, s_dir.c_str()) != FR_OK) {
             const string back = s_root.empty() ? string("/") : s_root;
             Debug::log("UiBrowser: cannot open '%s', falling back to %s\n",

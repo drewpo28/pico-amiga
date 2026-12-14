@@ -9,6 +9,7 @@ endif()
 
 set(ROOT ${CMAKE_CURRENT_LIST_DIR}/..)
 include(${ROOT}/cmake/amiga_core.cmake)
+include(${ROOT}/cmake/fatfs.cmake)
 # The bench's counters (amiga_status_t: instructions, accesses), host only.
 target_compile_definitions(amiga_core PUBLIC AMIGA_STATS=1 AMIGA_LOAD_TEST=1)   # and --load-test's two more planes
 
@@ -87,10 +88,10 @@ if(SDL2_FOUND)
     target_include_directories(pico-amiga PRIVATE
         ${SDL_DIR}/include ${SDL_DIR} ${CMAKE_BINARY_DIR}/gen
         ${ROOT}/src/pico ${ROOT}/src/pico/ui ${ROOT}/src/pico/drivers ${ROOT}/src/pico/drivers/input
-        ${ROOT}/external ${ROOT}/external/fatfs
+        ${ROOT}/external ${AMIGA_FATFS_DIR} ${AMIGA_FATFS_DIR}/..   # ff.h, and "fatfs/ff.h" as pico-speccy writes it
         ${ROOT}/external/murr/platform/include   # frank/platform.h: the stand-ins are host_drivers.cpp's
         ${SDL2_INCLUDE_DIRS})
-    target_compile_definitions(pico-amiga PRIVATE FRANK_HOST=1)
+    target_compile_definitions(pico-amiga PRIVATE FRANK_HOST=1 ${AMIGA_FATFS_DEFS})
     # -ffunction-sections / --gc-sections as in the firmware link: pico-speccy's
     # fabgl Keyboard declares methods nothing calls and nothing defines.
     target_compile_options(pico-amiga PRIVATE

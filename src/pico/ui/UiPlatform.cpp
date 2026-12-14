@@ -96,7 +96,7 @@ extern "C" void settings_apply_chip_bus(void) {
 }
 
 // Options > Overclock > SD card high speed: live both ways on the mounted card
-// (drivers/sdcard; the PC build's is a stub).
+// (MURR's drivers/storage/sd_spi; the PC build's is a stub).
 extern "C" void sdcard_set_high_speed(int enable);
 extern "C" void settings_apply_sd(void) { sdcard_set_high_speed(Config::sd_high_speed); }
 

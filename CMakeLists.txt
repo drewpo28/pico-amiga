@@ -91,8 +91,7 @@ if(VIDEO STREQUAL "PIO")
         "AMIGA_SCRATCH_X=__attribute__((section(\".scratch_x.amiga\")))")
 endif()
 
-include(external/fatfs/fatfs.cmake)
-include(src/pico/drivers/sdcard/sdcard.cmake)
+include(cmake/fatfs.cmake)
 
 add_executable(pico-amiga
     src/pico/main.c
@@ -102,7 +101,6 @@ add_executable(pico-amiga
     src/pico/perf_log.c
     src/pico/video.c
     src/pico/video_modes.c
-    src/pico/usb_disk_stub.c
     src/pico/input.cpp
     src/pico/machine.cpp
     src/pico/snapshot.cpp
@@ -175,7 +173,11 @@ option(DBG_UART_DEFAULT_ON "Debug > UART log on by default" OFF)
 if(DBG_UART_DEFAULT_ON)
     target_compile_definitions(pico-amiga PRIVATE DBG_UART_DEFAULT=1)
 endif()
-target_compile_definitions(sdcard INTERFACE ${BOARD_DEFS})
+# MURR's SD driver and FatFs (frank_storage) as external/fatfs and pico-speccy's
+# sdcard.c were: our FatFs options, the CRC the card sends with a block not
+# checked and a failed read not retried (the menu's card-gone probe wants it fast).
+target_compile_definitions(pico-amiga PRIVATE ${AMIGA_FATFS_DEFS}
+    SDCARD_READ_CRC=0 SDCARD_READ_RETRIES=1)
 target_compile_options(pico-amiga PRIVATE -Wall -Wextra -Wno-unused-parameter)
 # Third-party code (pico-speccy's drivers): keep its warnings out of ours.
 set_source_files_properties(
@@ -194,7 +196,7 @@ set_source_files_properties(${UI_SRC} src/pico/app/Config.cpp src/pico/input.cpp
     PROPERTIES COMPILE_OPTIONS "-Wno-missing-field-initializers;-Wno-sign-compare;-Wno-format-truncation")
 target_link_libraries(pico-amiga
     amiga_core
-    sdcard fatfs
+    frank_storage
     pico_stdlib pico_multicore
     hardware_clocks hardware_dma hardware_pwm hardware_vreg hardware_pio hardware_i2c
     hardware_adc hardware_flash hardware_exception

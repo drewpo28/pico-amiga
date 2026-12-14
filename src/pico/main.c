@@ -165,7 +165,7 @@ static void __attribute__((noreturn)) fail(uint16_t colour) {
     }
 }
 
-// drivers/sdcard: the SPI divider follows clk_sys, re-derived after a clock change.
+// MURR's SD driver (drivers/storage/sd_spi): the SPI divider follows clk_sys, re-derived after a clock change.
 void sdcard_reclock(void);
 extern volatile uint8_t  g_sd_hs_mode;   // 0 default, 0x80 the card has no high speed, 0x81 none passed, else on
 extern volatile uint32_t g_sd_sck_hz;    // the card's SCK now

@@ -192,9 +192,9 @@ src/pico/      RP2350 firmware: video (HDMI through MURR: its HSTX scanout or
                menu, pico-speccy's); ld/ the linker fragments MURR's script
                takes in
 host/          the PC builds (SDL2 firmware, test bench) and the tests
-external/      Musashi (+ generated tables), FatFs, TinyUSB, MURR (a submodule:
-               the platform - clocks, PSRAM, heap, linker script, boot guard - and
-               the video driver on the HSTX boards; docs/murr/)
+external/      Musashi (+ generated tables), TinyUSB, MURR (a submodule:
+               the platform - clocks, PSRAM, heap, linker script, boot guard -,
+               the video drivers, the SD card and FatFs; docs/murr/)
 tools/         code generators, board debugging from VS Code
 docs/PLAN.md   what is missing and in which order
 ```
