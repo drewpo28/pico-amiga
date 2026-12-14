@@ -135,10 +135,11 @@ if(VIDEO STREQUAL "PIO")
 endif()
 target_sources(pico-amiga PRIVATE src/pico/video_frank.c)   # HDMI and VGA (MURR's)
 target_link_libraries(pico-amiga frank_video frank_input frank_audio)
-# MURR's input as our drivers had it: each modifier key its own (the right Amiga
-# key, the right Alt), no PS/2 mouse (its pins are the NES pad's on MURM and the UART
-# log's on MURM2), PS/2 and the NES pads on pio1 (pio0 is the video's).
-target_compile_definitions(pico-amiga PRIVATE FRANK_USB_KBD_EXACT_MODS=1 FRANK_INPUT_NO_MOUSE=1
+# MURR's input as our drivers had it: no PS/2 mouse (its pins are the NES pad's on
+# MURM and the UART log's on MURM2), PS/2 and the NES pads on pio1 (pio0 is the
+# video's). Each modifier key its own (the right Amiga key, the right Alt) is MURR's
+# default since ada96af.
+target_compile_definitions(pico-amiga PRIVATE FRANK_INPUT_NO_MOUSE=1
     FRANK_PIO_PS2=1 FRANK_PIO_NESPAD=${NESPAD_PIO_NUM})
 # MURR's sound (audio_out.c pumps it): one 512-frame ring for every output (HDMI's
 # is the same storage: 10.7 ms at 48 kHz), 64-frame DMA blocks (I2S, PWM), the

@@ -15,7 +15,7 @@
 using vk::VirtualKey;
 
 // ---- keyboards: MURR's key events -> one HID boot report -------------------------
-// USB (FRANK_USB_KBD_EXACT_MODS: each modifier its own usage, E0..E7) and PS/2
+// USB (each modifier its own usage, E0..E7, MURR's default) and PS/2
 // give the same events; the report is rebuilt from them and diffed by input.cpp's
 // process_kbd_report(), as the keyboards' own reports were.
 static hid_keyboard_report_t kbd_now, kbd_prev;
