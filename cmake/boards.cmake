@@ -32,8 +32,8 @@ endif()
 # (external/murr, docs/murr/drivers.md): its cmake/board.cmake picks the
 # generated board header (boards/gen/frank_<id>.h: the chip, the flash, the PSRAM
 # chip select, the HDMI pins) by FRANK_BOARD.  The W / WS modules are not a
-# modifier there yet (the SDK's network item): those builds wait for it, their
-# headers stay in src/pico/boards.
+# modifier there yet: they come with the network, which is done together with
+# pico-speccy's migration (the radio pins: pico-speccy's boards/*_w*.h).
 if(CARRIER STREQUAL "MURM")
     set(FRANK_BOARD M1 CACHE STRING "Board" FORCE)
 elseif(CARRIER STREQUAL "MURM2")
