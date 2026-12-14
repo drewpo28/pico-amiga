@@ -153,7 +153,10 @@ SOFTTV, TV and TFT (MURR f3e700f), the rest of phase 5, are in the SDK only:
 - pico-amiga does not build them. Its images are `auto`; heaps and `smoke.sh` are unchanged.
 **Phase 6 (2026-12-14), done in the owner's fork:**
 - MURR `main` on drewpo28/murr was fast-forwarded to video-v2 and tagged `v0.2.0` (fed91cf). rh1tech/murr was not touched, as the owner chose.
-- The submodule is on `v0.2.0` and `.gitmodules` now tracks `main`.
+- The tag was removed the same day (the owner's call): no tags and nothing more into
+  MURR's `main` while the migration runs. The submodule tracks `video-v2` again
+  (`.gitmodules` branch), at a69f713 (pico-speccy's 7.1: 630 MHz, the clock drive, the
+  CRT grille behind `FRANK_VIDEO_GRILLE`, off here).
 - pico-amiga takes only MURR's video. `video_hstx.c`, `video_pio.c`, `video_vga.c`, `hdmi_audio.c`, `tmds*` and `-DVIDEO_FRANK` are gone, and so is the host's `tmds_test`: `check-release.sh` runs MURR's host tests instead.
 - Heaps are as in phase 5 (DV 8900 B); `smoke.sh` passes 49/49.
 - MURR's whole CI matrix was built here: 117 example builds, the host builds, and frank-idtech1 / war2 / apple on M2.
