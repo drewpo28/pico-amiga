@@ -15,7 +15,7 @@
 #include <string>
 #include <algorithm>
 #include "fatfs/ff.h"
-#include "drivers/input/fabutils.h"   // DIR_MARKER, fabgl::VirtualKey
+#include "keyboard/fabutils.h"   // DIR_MARKER, fabgl::VirtualKey
 
 // Sort version: bump to invalidate cached .idx files when sort order changes
 #define SORT_VERSION 1

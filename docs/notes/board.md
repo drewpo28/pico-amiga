@@ -34,8 +34,9 @@
   turns `frank_input`'s events into what pico-speccy's keyboard layer takes (HID
   reports, the pads' virtual keys, the Mouse counters); it sets the PS/2 keyboard's
   pin and the NES pads' pins at run time (the UART log, the ZERO2 DAC board, our
-  pad wiring). `src/pico/drivers/` keeps pico-speccy's fabgl VK keyboard queue; local
-  changes are marked `PICO-AMIGA:`, and `drivers/input_glue.h` stands in for
+  pad wiring). `src/pico/keyboard/` is pico-speccy's fabgl VK keyboard queue and layouts
+  (not a driver: the hardware is MURR's; GPL code that cannot go there); local
+  changes are marked `PICO-AMIGA:`, and `keyboard/input_glue.h` stands in for
   pico-speccy's Config/Debug/ESPectrum.
 - The UART log is MURR's run-time console (`frank_console_uart_*`, `src/pico/dbg_uart.c`):
   printf into a ring sent by the UART's TX interrupt (heap 4 KB until PSRAM is up,

@@ -2,8 +2,8 @@
 // in place of pico-speccy's ESPectrum:: / OSD:: / VIDEO:: calls.
 #pragma once
 #include <stdint.h>
-#include "drivers/input_glue.h"          // fabgl virtual keys, Debug::log
-#include "drivers/input/keyboard.h"
+#include "keyboard/input_glue.h"          // fabgl virtual keys, Debug::log
+#include "keyboard/keyboard.h"
 
 namespace nm {
 // input.cpp: the VK queue the whole firmware reads (USB/PS/2/pads, or SDL on a PC).

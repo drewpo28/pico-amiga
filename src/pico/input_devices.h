@@ -3,7 +3,7 @@
 #pragma once
 #include <stdbool.h>
 #include "tusb.h"                       // hid_keyboard_report_t, HID_KEY_*, KEYBOARD_MODIFIER_*
-#include "drivers/input_glue.h"
+#include "keyboard/input_glue.h"
 
 // The second NES pad's state (input_devices.cpp).
 struct input_bits_t {

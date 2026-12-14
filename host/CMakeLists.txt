@@ -57,8 +57,8 @@ if(SDL2_FOUND)
         ${ROOT}/src/pico/roms.c
         ${ROOT}/src/pico/perf_log.c
         ${ROOT}/src/pico/video_modes.c
-        ${ROOT}/src/pico/drivers/input/keyboard.cpp
-        ${ROOT}/src/pico/drivers/input/codepages.cpp
+        ${ROOT}/src/pico/keyboard/keyboard.cpp
+        ${ROOT}/src/pico/keyboard/codepages.cpp
         ${ROOT}/src/pico/app/Config.cpp
         ${ROOT}/src/pico/ui/UiNav.cpp
         ${ROOT}/src/pico/ui/UiRender.cpp
@@ -87,7 +87,7 @@ if(SDL2_FOUND)
     amiga_builtin_roms(pico-amiga)
     target_include_directories(pico-amiga PRIVATE
         ${SDL_DIR}/include ${SDL_DIR} ${CMAKE_BINARY_DIR}/gen
-        ${ROOT}/src/pico ${ROOT}/src/pico/ui ${ROOT}/src/pico/drivers ${ROOT}/src/pico/drivers/input
+        ${ROOT}/src/pico ${ROOT}/src/pico/ui ${ROOT}/src/pico/keyboard
         ${ROOT}/external ${AMIGA_FATFS_DIR} ${AMIGA_FATFS_DIR}/..   # ff.h, and "fatfs/ff.h" as pico-speccy writes it
         ${ROOT}/external/murr/platform/include   # frank/platform.h: the stand-ins are host_drivers.cpp's
         ${SDL2_INCLUDE_DIRS})

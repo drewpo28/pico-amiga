@@ -5,7 +5,7 @@
 #pragma once
 #include <stdint.h>
 #include <stdbool.h>
-#include "drivers/input/fabutils.h"
+#include "keyboard/fabutils.h"
 #include "app/Config.h"           // secondJoy, mouse_sens, mouse_swap, CursorAsJoy
 
 namespace Debug {

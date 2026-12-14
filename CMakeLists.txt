@@ -128,8 +128,8 @@ add_executable(pico-amiga
     src/pico/ui/UiPlatform.cpp
     src/pico/ui/UiStats.cpp
     # pico-speccy's keyboard layer (fabgl virtual keys) over MURR's input.
-    src/pico/drivers/input/keyboard.cpp
-    src/pico/drivers/input/codepages.cpp
+    src/pico/keyboard/keyboard.cpp
+    src/pico/keyboard/codepages.cpp
 )
 include(cmake/roms.cmake)
 amiga_builtin_roms(pico-amiga)
@@ -156,8 +156,7 @@ endif()
 target_compile_definitions(pico-amiga PRIVATE FRANK_AUDIO_RING=512 FRANK_HDMI_AUDIO_RING=512
     FRANK_AUDIO_DMA_FRAMES=64 FRANK_AUDIO_HAT_WITH_PS2=1 FRANK_PIO_I2S=${I2S_PIO_NUM}
     FRANK_CONSOLE_LINE=128)   # the UART console's command line (~C cmd~): 2 x 1 KB by default
-target_include_directories(pico-amiga PRIVATE src/pico src/pico/ui src/pico/drivers
-    src/pico/drivers/input external)
+target_include_directories(pico-amiga PRIVATE src/pico src/pico/ui src/pico/keyboard external)
 target_compile_definitions(pico-amiga PRIVATE ${BOARD_DEFS}
     CPU_MHZ=${CPU_MHZ} PORT_VERSION="${PORT_VERSION}" CONFIG_BOARD_TAG="${BOARD_TAG}"
     # MURR's platform, built into this target: the SDK board header's clock
@@ -181,9 +180,9 @@ endif()
 target_compile_definitions(pico-amiga PRIVATE ${AMIGA_FATFS_DEFS}
     SDCARD_READ_CRC=0 SDCARD_READ_RETRIES=1)
 target_compile_options(pico-amiga PRIVATE -Wall -Wextra -Wno-unused-parameter)
-# Third-party code (pico-speccy's drivers): keep its warnings out of ours.
+# Third-party code (pico-speccy's fabgl keyboard layer, MURR's): keep its warnings out of ours.
 set_source_files_properties(
-    src/pico/drivers/input/keyboard.cpp src/pico/drivers/input/codepages.cpp
+    src/pico/keyboard/keyboard.cpp src/pico/keyboard/codepages.cpp
     ${MURR_SUBMODULE}/drivers/input/ps2/ps2.c ${MURR_SUBMODULE}/drivers/input/usbhid/xinput_host.c
     PROPERTIES COMPILE_OPTIONS "-w")
 # The menu's node/option tables leave trailing fields to their zero default (the

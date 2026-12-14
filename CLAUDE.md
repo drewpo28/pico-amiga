@@ -42,7 +42,7 @@ schemes rather than rewriting. Details that only some tasks need are in docs/not
   writes must stay cheap (a repeat is dropped, an entry is patched, no rebuild).
 - Snapshots (`src/amiga/state.c`): a module's new field goes at the END of its
   `*_state()`; older snapshots read it as 0.
-- `src/pico/drivers/` and `src/pico/ui/` are pico-speccy's; local changes are
+- `src/pico/keyboard/` (fabgl's VK queue and layouts) and `src/pico/ui/` are pico-speccy's; local changes are
   marked `PICO-AMIGA:`. The menu tree is ours (`UiTree.cpp`, `UiStage.h` X-table:
   append only, `app/Config.*`). Boards and pins: `cmake/boards.cmake`.
 - Before a performance or driver change, look at how pico-speccy solved it.

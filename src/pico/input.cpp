@@ -1,6 +1,6 @@
 // Input: USB HID keyboards, mice, gamepads and XInput pads, PS/2 keyboards and
 // NES/SNES pads, through MURR's frank_input (input_devices.cpp) and pico-speccy's
-// funnel (src/pico/drivers/input): every keyboard becomes HID reports, every
+// funnel (src/pico/keyboard): every keyboard becomes HID reports, every
 // report becomes fabgl virtual keys (process_kbd_report / map_key /
 // kbdExtraMapping, taken from pico-speccy's main.cpp), and every pad pushes
 // VK_DPAD_* / VK_MENU_* into the same queue.  input_frame() drains that queue
@@ -33,7 +33,7 @@
 #include "joymap.h"
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wsign-compare"      // pico-speccy's headers
-#include "drivers/input/keyboard.h"
+#include "keyboard/keyboard.h"
 #pragma GCC diagnostic pop
 
 namespace Mouse {
