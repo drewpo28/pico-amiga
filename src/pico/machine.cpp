@@ -173,10 +173,20 @@ void machine_home_migrate(void) {
 static uint8_t *s_nvram;
 static uint8_t s_nvram_wait;
 
+static uint8_t *s_cd_mem;              // 4 KB of PSRAM (machine_cd_mem): the TOC, then the NVRAM at +2 KB
 static uint8_t *nvram_get(bool cd32) {
-    if (!cd32) { free(s_nvram); s_nvram = NULL; return NULL; }
+    if (!cd32) {
+        if (!s_cd_mem) free(s_nvram);
+        s_nvram = NULL;
+        return NULL;
+    }
     if (s_nvram) return s_nvram;
-    s_nvram = (uint8_t *)calloc(1, 1024);
+    if (s_cd_mem) {
+        s_nvram = s_cd_mem + 2048;
+        memset(s_nvram, 0, 1024);
+    } else {
+        s_nvram = (uint8_t *)calloc(1, 1024);
+    }
     if (s_nvram) load_file(CD32_NVRAM, s_nvram, 1024);
     return s_nvram;
 }
@@ -192,7 +202,14 @@ void machine_frame(void) {
     UINT n;
     f_mkdir("/pico-amiga");
     if (f_open(&f, CD32_NVRAM, FA_WRITE | FA_CREATE_ALWAYS) != FR_OK) return;
-    f_write(&f, s_nvram, 1024, &n);
+    // Through a stack buffer: a whole-sector write goes from the caller's buffer
+    // straight to the card's DMA, and no DMA may read the PSRAM while the PIO
+    // HDMI scanout runs (docs/notes/board.md).
+    uint8_t blk[512];
+    for (uint32_t o = 0; o < 1024; o += sizeof blk) {
+        memcpy(blk, s_nvram + o, sizeof blk);
+        if (f_write(&f, blk, sizeof blk, &n) != FR_OK || n != sizeof blk) break;
+    }
     f_close(&f);
 }
 
@@ -227,11 +244,15 @@ struct CdDisc {
 static CdDisc *s_cd;
 static std::string s_cd_path;
 // The TOC's home (1.6 KB: 99 tracks) out of the SRAM heap, where the PSRAM layout
-// has room (main.c): PICO_DV's heap is ~9 KB, and a CD32 with an HDF took over
-// half of it - a panic "Out of memory" on the board (2026-12-14).
+// has room (main.c; the NVRAM after it): PICO_DV's heap was ~9 KB, and a CD32
+// with an HDF took over half of it - a panic "Out of memory" on the board
+// (2026-12-14).
 static cd_toc_t *s_cd_toc_mem;
-static_assert(sizeof(cd_toc_t) <= 4096, "main.c gives the TOC 4 KB");
-void machine_cd_toc_mem(void *p) { s_cd_toc_mem = (cd_toc_t *)p; }
+static_assert(sizeof(cd_toc_t) <= 2048, "the TOC's 2 KB of machine_cd_mem");
+void machine_cd_mem(void *p) {
+    s_cd_mem = (uint8_t *)p;
+    s_cd_toc_mem = (cd_toc_t *)p;
+}
 static void cd_free(CdDisc *d) {
     free(d->own_toc);
     delete d;

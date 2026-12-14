@@ -287,7 +287,7 @@ int main(void) {
     if (more) board_pcprof_mem(hi + 48 * KB);   // Debug > PC profiler's tables (4 KB)
     if (more) dbg_uart_move_ring(hi + 52 * KB); // Debug > UART log's ring (4 KB), out of the heap
     if (more) ui_psram_scratch(hi + 56 * KB);   // the menu's line and labels (4 KB), out of the heap
-    if (more) machine_cd_toc_mem(hi + 60 * KB); // the CD's TOC (1.6 KB), out of the heap
+    if (more) machine_cd_mem(hi + 60 * KB);     // the CD32's TOC and NVRAM (4 KB), out of the heap
     machine_init(ps + chip_area, ps + chip_area + 512 * KB, more ? hi + misc : NULL,
                  more ? psram - (chip_area + 1 * MB) - misc : 0, chip_area);
 
