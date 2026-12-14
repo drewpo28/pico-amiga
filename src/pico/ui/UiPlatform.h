@@ -2,15 +2,13 @@
 // in place of pico-speccy's ESPectrum:: / OSD:: / VIDEO:: calls.
 #pragma once
 #include <stdint.h>
-#include "keyboard/input_glue.h"          // fabgl virtual keys, Debug::log
-#include "keyboard/keyboard.h"
+#include "frank/vkeys.h"                  // namespace vk: the virtual keys and their queue (MURR)
 
 namespace nm {
 // input.cpp: the VK queue the whole firmware reads (USB/PS/2/pads, or SDL on a PC).
-// uiKeyAvailable() also runs the input devices, as Keyboard::virtualKeyAvailable does.
+// uiKeyAvailable() also runs the input devices (frank_vk_available's poll hook).
 bool             uiKeyAvailable();
-bool             uiReadKey(fabgl::VirtualKeyItem* k);
-fabgl::Keyboard* uiKeyboard();
+bool             uiReadKey(vk::VirtualKeyItem* k);
 // UiPlatform.cpp
 void        uiSleepMs(int ms);
 const char* uiMachineName();            // the sub-header's "Machine: ..."
@@ -21,8 +19,6 @@ namespace OSD {
 void clickNoPause();                    // key click (none on pico-amiga yet)
 [[noreturn]] void esp_hard_reset();     // reboot the board (the PC build re-execs)
 }
-
-inline unsigned debug_sp() { return 0; }
 
 // US-layout shifted form of a symbol/digit (pico-speccy's OSDMain.cpp): map_key()
 // gives only unshifted symbol VKs, so the line editor translates Shift+key itself.

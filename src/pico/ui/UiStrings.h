@@ -492,7 +492,6 @@
     " \x02MSD card      \x02SElehobica\n" \
     " \x02MUSB host     \x02STinyUSB\x02T, Ha Thach\n" \
     " \x02MXInput pads  \x02SRyan Wendland\x02T (usb64)\n" \
-    " \x02MKeyboard     \x02SFabrizio Di Vittorio\x02T (FabGL)\n" \
     " \x02MPS/2, VGA    \x02SMurmulator community\n" \
     " \x02MI2S audio    \x02SVincent Mistler\n" \
     " \x02MHSTX video   \x02SRaspberry Pi\x02T pico-examples\n" \

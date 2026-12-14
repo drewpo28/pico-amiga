@@ -31,13 +31,15 @@
 
 - The SD card, FatFs, USB (TinyUSB 0.21 with pico-speccy's host patches), PS/2 and
   the NES pads are MURR's (`frank_storage`, `frank_input`). `src/pico/input_devices.cpp`
-  turns `frank_input`'s events into what pico-speccy's keyboard layer takes (HID
-  reports, the pads' virtual keys, the Mouse counters); it sets the PS/2 keyboard's
-  pin and the NES pads' pins at run time (the UART log, the ZERO2 DAC board, our
-  pad wiring). `src/pico/keyboard/` is pico-speccy's fabgl VK keyboard queue and layouts
-  (not a driver: the hardware is MURR's; GPL code that cannot go there); local
-  changes are marked `PICO-AMIGA:`, and `keyboard/input_glue.h` stands in for
-  pico-speccy's Config/Debug/ESPectrum.
+  turns `frank_input`'s events into what the menu takes (HID reports become
+  virtual keys in `src/pico/input.cpp`, the pads push theirs, the `Mouse::` counters
+  of `input_devices.h`);
+  it sets the PS/2 keyboard's pin and the NES pads' pins at run time (the UART
+  log, the ZERO2 DAC board, our pad wiring). The virtual-key queue is MURR's too
+  (`frank/vkeys.h`: FabGL's `VK_*` vocabulary and the HID table, written afresh in
+  2026-12 in place of FabGL's 3100 GPL lines; the joystick key maps on the card moved
+  to `joykeys`, the numbering changed); the menu and input.cpp call `frank_vk_*`
+  directly, nothing of pico-speccy's FabGL layer is left.
 - The UART log is MURR's run-time console (`frank_console_uart_*`, `src/pico/dbg_uart.c`):
   printf into a ring sent by the UART's TX interrupt (heap 4 KB until PSRAM is up,
   then 8 KB at PSRAM hi + 48 KB), and the console protocol on DBG_UART_RX_PIN

@@ -166,10 +166,12 @@
   VK_DPAD_*, the rest - X, Y, Z = L, C = R, L2, R2 - as VK_JOY_*; a SNES pad's four
   extra buttons too, input_devices.cpp) an action JOY_A_*: a direction, one of the
   CD32 pad's seven buttons, or none. Config::joykey[12] gives each action a key
-  (a fabgl VK, letters as lower case), used while Keyboard as joystick is on
+  (a VK of frank/vkeys.h, letters as lower case), used while Keyboard as joystick is on
   (Config::CursorAsJoy, Win+J; Ctrl+J before, which reached the Amiga too): such a key no longer reaches the Amiga. input_frame
   ORs both into amiga_joystick (red = fire) and amiga_cd32_pad; off a CD32 blue is
   the second fire button (POTGOR DATRY). Both in storage.nvs as "joydef" /
-  "joykey" lists. Devices > Input > Pad buttons / Keyboard keys are pico-speccy's
+  "joykeys" lists ("joykeys" since the VKs became MURR's, 2026-12: an old "joykey"
+  list is ignored and the defaults come back). Devices > Input > Pad buttons /
+  Keyboard keys are pico-speccy's
   spatial page (cells where the controls are, the cursor moving to the nearest
   cell that way, Test lighting what is held); a key is assigned by pressing it.

@@ -4,6 +4,7 @@
 // hand input.cpp: HID keyboard reports, the pads' virtual keys, the Mouse counters.
 // On the PC, host/sdl provides the same functions over SDL.
 #include "input_devices.h"
+#include "app/Config.h"              // secondJoy, mouse_sens, mouse_swap
 #include "pico/stdlib.h"
 #include "audio_out.h"
 #include "dbg_uart.h"
@@ -11,7 +12,7 @@
 #include <stdio.h>
 #include <string.h>
 
-using fabgl::VirtualKey;
+using vk::VirtualKey;
 
 // ---- keyboards: MURR's key events -> one HID boot report -------------------------
 // USB (FRANK_USB_KBD_EXACT_MODS: each modifier its own usage, E0..E7) and PS/2

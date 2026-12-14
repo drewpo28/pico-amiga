@@ -204,7 +204,7 @@ void Config::load() {
     {
         std::string m;
         if (nvs_get_str("joydef", m, sts)) listGet(m, joydef, 14);
-        if (nvs_get_str("joykey", m, sts)) listGet(m, joykey, 12);
+        if (nvs_get_str("joykeys", m, sts)) listGet(m, joykey, 12);
         for (uint8_t& a : joydef) if (a >= JOY_ACTIONS) a = JOY_A_NONE;
     }
     nvs_get_u8 ("df0_disk",      df0_disk,     sts);
@@ -324,7 +324,7 @@ bool Config::save() {
     nvs_set_str(buf, "hdf2_raw",    hdf2_raw.c_str());
     nvs_set_str(buf, "cd",          cd.c_str());
     nvs_set_str(buf, "joydef",      listPut(joydef, 14).c_str());
-    nvs_set_str(buf, "joykey",      listPut(joykey, 12).c_str());
+    nvs_set_str(buf, "joykeys",     listPut(joykey, 12).c_str());
     nvs_set_i(buf, "df0_disk",      df0_disk);
     nvs_set_i(buf, "persist_slot",  persist_slot);
     nvs_set_i(buf, "drives",        drives);

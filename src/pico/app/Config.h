@@ -56,7 +56,7 @@ public:
     static std::string hdf2;        // the IDE slave's image and SD window, as hdf / hdf_raw
     static std::string hdf2_raw;
     static uint8_t  joydef[14];     // the pad's map: joymap.h JOY_A_* per JOY_S_* control
-    static uint16_t joykey[12];     // the keyboard's: a fabgl virtual key per JOY_A_* action (0 none)
+    static uint16_t joykey[12];     // the keyboard's: a VK (frank/vkeys.h) per JOY_A_* action (0 none); "joykeys" on the card
     static std::string cd;          // the CD32's disc: an .iso or .cue (card path), "" = none
     static uint8_t  a600_chip;      // the A600's chip RAM in MB: 1, or 2 (an A601; 8 MB PSRAM)
     static bool     sd_high_speed;  // Options > Overclock > SD card high speed: CMD6, SCK up to 50 MHz behind a CRC self-test (PIO and hardware SPI); default on

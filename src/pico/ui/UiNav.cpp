@@ -139,27 +139,27 @@ enum NmKey : uint8_t {
     NK_F2, NK_F3, NK_F4, NK_F5, NK_F6, NK_F8   // per-row verbs, only meaningful on dynamic levels
 };
 
-static NmKey decode(const fabgl::VirtualKeyItem& k) {
+static NmKey decode(const vk::VirtualKeyItem& k) {
     switch (k.vk) {
-        case fabgl::VK_MENU_UP:    return NK_UP;
-        case fabgl::VK_MENU_DOWN:  return NK_DOWN;
-        case fabgl::VK_MENU_LEFT:  return NK_LEFT;
-        case fabgl::VK_MENU_RIGHT: return NK_RIGHT;
-        case fabgl::VK_MENU_ENTER: return NK_ENTER;
-        case fabgl::VK_MENU_HOME:
-        case fabgl::VK_HOME:       return NK_HOME;
-        case fabgl::VK_END:        return NK_END;
-        case fabgl::VK_PAGEUP:     return NK_PGUP;
-        case fabgl::VK_PAGEDOWN:   return NK_PGDN;
-        case fabgl::VK_F2:         return NK_F2;
-        case fabgl::VK_F3:         return NK_F3;
-        case fabgl::VK_F4:         return NK_F4;
-        case fabgl::VK_F5:         return NK_F5;
-        case fabgl::VK_F6:         return NK_F6;
-        case fabgl::VK_F8:         return NK_F8;
-        case fabgl::VK_ESCAPE:     return NK_ESC;
-        case fabgl::VK_F1:
-        case fabgl::VK_F12:        return NK_CLOSE;   // closes from any depth (F12 opened it)
+        case vk::VK_MENU_UP:    return NK_UP;
+        case vk::VK_MENU_DOWN:  return NK_DOWN;
+        case vk::VK_MENU_LEFT:  return NK_LEFT;
+        case vk::VK_MENU_RIGHT: return NK_RIGHT;
+        case vk::VK_MENU_ENTER: return NK_ENTER;
+        case vk::VK_MENU_HOME:
+        case vk::VK_HOME:       return NK_HOME;
+        case vk::VK_END:        return NK_END;
+        case vk::VK_PAGEUP:     return NK_PGUP;
+        case vk::VK_PAGEDOWN:   return NK_PGDN;
+        case vk::VK_F2:         return NK_F2;
+        case vk::VK_F3:         return NK_F3;
+        case vk::VK_F4:         return NK_F4;
+        case vk::VK_F5:         return NK_F5;
+        case vk::VK_F6:         return NK_F6;
+        case vk::VK_F8:         return NK_F8;
+        case vk::VK_ESCAPE:     return NK_ESC;
+        case vk::VK_F1:
+        case vk::VK_F12:        return NK_CLOSE;   // closes from any depth (F12 opened it)
         default:                   return NK_NONE;
     }
 }
@@ -698,15 +698,15 @@ resume:
     while (!S.quit) {
         bool acted = false;
         while (uiKeyAvailable()) {
-            fabgl::VirtualKeyItem k;
+            vk::VirtualKeyItem k;
             if (!uiReadKey(&k)) continue;
             if (!k.down) continue;
             NmKey nk = decode(k);
             if (nk == NK_NONE) {
                 // Nothing in this UI types, so a plain letter or digit is the
                 // first-letter jump. A key that matches no row is silent.
-                if (k.ASCII >= 32 && k.ASCII < 127 && isalnum((uint8_t)k.ASCII) &&
-                    jumpToLetter((char)k.ASCII))
+                if (k.ascii >= 32 && k.ascii < 127 && isalnum((uint8_t)k.ascii) &&
+                    jumpToLetter((char)k.ascii))
                     acted = true;
                 continue;
             }

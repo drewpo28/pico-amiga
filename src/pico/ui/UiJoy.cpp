@@ -182,7 +182,7 @@ static int neighbour(int from, int dx, int dy) {
     return best;
 }
 
-static bool nextKeyDown(fabgl::VirtualKeyItem& k) {
+static bool nextKeyDown(vk::VirtualKeyItem& k) {
     while (uiKeyAvailable()) {
         if (!uiReadKey(&k)) continue;
         if (k.down) return true;
@@ -190,18 +190,18 @@ static bool nextKeyDown(fabgl::VirtualKeyItem& k) {
     return false;
 }
 static void drainKeys() {
-    fabgl::VirtualKeyItem k;
+    vk::VirtualKeyItem k;
     uiIdle(30);
     while (uiKeyAvailable()) uiReadKey(&k);
 }
 
 // The next real key pressed (the menu's and the pad's twins skipped); 0: Esc.
 static uint16_t captureKey() {
-    fabgl::VirtualKeyItem k;
+    vk::VirtualKeyItem k;
     drainKeys();
     for (;;) {
         if (!nextKeyDown(k)) { uiIdle(5); continue; }
-        if (k.vk == fabgl::VK_ESCAPE) { drainKeys(); return 0; }
+        if (k.vk == vk::VK_ESCAPE) { drainKeys(); return 0; }
         const uint16_t n = joymap_key_norm((uint16_t)k.vk);
         if (!n) continue;
         drainKeys();
@@ -239,7 +239,7 @@ static void runPage(const Page& page) {
     s_test = false;
     drawChrome();
     drainKeys();
-    fabgl::VirtualKeyItem k;
+    vk::VirtualKeyItem k;
     for (;;) {
         if (s_test) {                          // light what is held
             bool dirty = false;
@@ -252,7 +252,7 @@ static void runPage(const Page& page) {
             if (dirty) drawCells();
         }
         if (!nextKeyDown(k)) { uiIdle(s_test ? 20 : 5); continue; }
-        if (k.vk == fabgl::VK_ESCAPE || k.vk == fabgl::VK_F1) {
+        if (k.vk == vk::VK_ESCAPE || k.vk == vk::VK_F1) {
             if (!s_test) break;
             s_test = false;
             memset(s_lit, 0, sizeof s_lit);
@@ -262,18 +262,18 @@ static void runPage(const Page& page) {
         if (s_test) continue;
         int ns = -1;
         switch (k.vk) {
-        case fabgl::VK_MENU_LEFT:  ns = neighbour(s_sel, -1, 0); break;
-        case fabgl::VK_MENU_RIGHT: ns = neighbour(s_sel, 1, 0); break;
-        case fabgl::VK_MENU_UP:    ns = neighbour(s_sel, 0, -1); break;
-        case fabgl::VK_MENU_DOWN:  ns = neighbour(s_sel, 0, 1); break;
-        case fabgl::VK_DELETE: {
+        case vk::VK_MENU_LEFT:  ns = neighbour(s_sel, -1, 0); break;
+        case vk::VK_MENU_RIGHT: ns = neighbour(s_sel, 1, 0); break;
+        case vk::VK_MENU_UP:    ns = neighbour(s_sel, 0, -1); break;
+        case vk::VK_MENU_DOWN:  ns = neighbour(s_sel, 0, 1); break;
+        case vk::VK_DELETE: {
             const int id = P->c[s_sel].id;
             if (id < 0) break;
             if (P->keys) Config::joykey[id] = 0; else Config::joydef[id] = JOY_A_NONE;
             drawCell(s_sel);
             break;
         }
-        case fabgl::VK_MENU_ENTER: {
+        case vk::VK_MENU_ENTER: {
             const int id = P->c[s_sel].id;
             if (id == B_TEST) { s_test = true; drawChrome(); break; }
             if (id == B_DEF) {

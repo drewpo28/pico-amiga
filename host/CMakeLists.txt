@@ -57,8 +57,7 @@ if(SDL2_FOUND)
         ${ROOT}/src/pico/roms.c
         ${ROOT}/src/pico/perf_log.c
         ${ROOT}/src/pico/video_modes.c
-        ${ROOT}/src/pico/keyboard/keyboard.cpp
-        ${ROOT}/src/pico/keyboard/codepages.cpp
+        ${ROOT}/external/murr/drivers/input/vkeys.c
         ${ROOT}/src/pico/app/Config.cpp
         ${ROOT}/src/pico/ui/UiNav.cpp
         ${ROOT}/src/pico/ui/UiRender.cpp
@@ -87,13 +86,13 @@ if(SDL2_FOUND)
     amiga_builtin_roms(pico-amiga)
     target_include_directories(pico-amiga PRIVATE
         ${SDL_DIR}/include ${SDL_DIR} ${CMAKE_BINARY_DIR}/gen
-        ${ROOT}/src/pico ${ROOT}/src/pico/ui ${ROOT}/src/pico/keyboard
+        ${ROOT}/src/pico ${ROOT}/src/pico/ui
         ${ROOT}/external ${AMIGA_FATFS_DIR} ${AMIGA_FATFS_DIR}/..   # ff.h, and "fatfs/ff.h" as pico-speccy writes it
         ${ROOT}/external/murr/platform/include   # frank/platform.h: the stand-ins are host_drivers.cpp's
+        ${ROOT}/external/murr/drivers/input/include   # frank/vkeys.h (vkeys.c is plain C, built here)
         ${SDL2_INCLUDE_DIRS})
     target_compile_definitions(pico-amiga PRIVATE FRANK_HOST=1 ${AMIGA_FATFS_DEFS})
-    # -ffunction-sections / --gc-sections as in the firmware link: pico-speccy's
-    # fabgl Keyboard declares methods nothing calls and nothing defines.
+    # -ffunction-sections / --gc-sections as in the firmware link.
     target_compile_options(pico-amiga PRIVATE
         -include ${SDL_DIR}/host_config.h -w -fno-strict-aliasing -ffunction-sections -fdata-sections)
     target_link_options(pico-amiga PRIVATE -Wl,--gc-sections)

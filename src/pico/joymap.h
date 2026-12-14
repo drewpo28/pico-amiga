@@ -20,7 +20,7 @@ extern "C" {
 extern const char *const joymap_action_name[JOY_ACTIONS];   // "None", "Up", ... "Forward"
 extern const char *const joymap_slot_name[JOY_SLOTS];       // "Left", ... "R2"
 void joymap_pad_defaults(uint8_t out[JOY_SLOTS]);
-// The keys (fabgl virtual keys; 0 = none) for actions 1..JOY_ACTIONS-1, out[0] unused:
+// The keys (virtual keys, frank/vkeys.h; 0 = none) for actions 1..JOY_ACTIONS-1, out[0] unused:
 // the cursor keys, Left Ctrl red, Right Ctrl blue, the rest unassigned.
 void joymap_key_defaults(uint16_t out[JOY_ACTIONS]);
 // A control of the pad is held now / a key is (a letter in either case).

@@ -24,7 +24,7 @@ namespace nm {
 // arrows/Enter (kbdExtraMapping injects one per raw press and the repeat handler
 // re-injects them), so a press never acts twice.
 
-static bool nextKeyDown(fabgl::VirtualKeyItem& k) {
+static bool nextKeyDown(vk::VirtualKeyItem& k) {
     while (uiKeyAvailable()) {
         if (!uiReadKey(&k)) continue;
         if (k.down) return true;
@@ -118,7 +118,6 @@ static void drawButtons(const Box& b, bool yes) {
 }
 
 bool uiConfirm(const char* text_body, const char* title, bool default_yes) {
-    Debug::log("uiConfirm: sp=%08x\n", debug_sp());
     return uiAsk(text_body, title, default_yes) == 1;
 }
 
@@ -144,20 +143,20 @@ int uiAsk(const char* text_body, const char* title, bool default_yes) {
     bool yes = default_yes;
     drawButtons(b, yes);
 
-    fabgl::VirtualKeyItem k;
+    vk::VirtualKeyItem k;
     while (1) {
         if (nextKeyDown(k)) {
             switch (k.vk) {
-                case fabgl::VK_MENU_LEFT: case fabgl::VK_MENU_RIGHT:
-                case fabgl::VK_MENU_UP:   case fabgl::VK_MENU_DOWN:
+                case vk::VK_MENU_LEFT: case vk::VK_MENU_RIGHT:
+                case vk::VK_MENU_UP:   case vk::VK_MENU_DOWN:
                     yes = !yes; drawButtons(b, yes); OSD::clickNoPause(); break;
-                case fabgl::VK_MENU_ENTER:
+                case vk::VK_MENU_ENTER:
                     OSD::clickNoPause(); return yes ? 1 : 0;
-                case fabgl::VK_ESCAPE: case fabgl::VK_F1:
+                case vk::VK_ESCAPE: case vk::VK_F1:
                     OSD::clickNoPause(); return -1;
-                case fabgl::VK_y: case fabgl::VK_Y:
+                case vk::VK_y: case vk::VK_Y:
                     OSD::clickNoPause(); return 1;
-                case fabgl::VK_n: case fabgl::VK_N:
+                case vk::VK_n: case vk::VK_N:
                     OSD::clickNoPause(); return 0;
                 default: break;
             }
@@ -167,7 +166,6 @@ int uiAsk(const char* text_body, const char* title, bool default_yes) {
 }
 
 bool uiConfirmTimeout(const char* text_body, const char* title, int timeout_sec) {
-    Debug::log("uiConfirmTimeout: %ds sp=%08x\n", timeout_sec, debug_sp());
     gfxBegin();                    // standalone-safe: runs at boot, no gfx yet
     const int lh  = UI_FONT_H + 2;
     const int pad = 4 * Sf.glyphScale;
@@ -187,21 +185,21 @@ bool uiConfirmTimeout(const char* text_body, const char* title, int timeout_sec)
     };
     drawCount();
 
-    fabgl::VirtualKeyItem k;
+    vk::VirtualKeyItem k;
     int tick = 0;
     while (remaining > 0) {
         if (nextKeyDown(k)) {
             switch (k.vk) {
-                case fabgl::VK_MENU_LEFT: case fabgl::VK_MENU_RIGHT:
-                case fabgl::VK_MENU_UP:   case fabgl::VK_MENU_DOWN:
+                case vk::VK_MENU_LEFT: case vk::VK_MENU_RIGHT:
+                case vk::VK_MENU_UP:   case vk::VK_MENU_DOWN:
                     yes = !yes; drawButtons(b, yes); OSD::clickNoPause(); break;
-                case fabgl::VK_MENU_ENTER:
+                case vk::VK_MENU_ENTER:
                     OSD::clickNoPause(); gfxEnd(); return yes;
-                case fabgl::VK_ESCAPE:
+                case vk::VK_ESCAPE:
                     OSD::clickNoPause(); gfxEnd(); return false;
-                case fabgl::VK_y: case fabgl::VK_Y:
+                case vk::VK_y: case vk::VK_Y:
                     OSD::clickNoPause(); gfxEnd(); return true;
-                case fabgl::VK_n: case fabgl::VK_N:
+                case vk::VK_n: case vk::VK_N:
                     OSD::clickNoPause(); gfxEnd(); return false;
                 default: break;
             }
@@ -241,18 +239,18 @@ int uiChoice(const char* text_body, const char* const* btns, int n, int initial,
     };
     drawBtns();
 
-    fabgl::VirtualKeyItem k;
+    vk::VirtualKeyItem k;
     while (1) {
         if (nextKeyDown(k)) {
             switch (k.vk) {
-                case fabgl::VK_MENU_LEFT:
+                case vk::VK_MENU_LEFT:
                     sel = (sel + n - 1) % n; drawBtns(); OSD::clickNoPause(); break;
-                case fabgl::VK_MENU_RIGHT:
-                case fabgl::VK_TAB:
+                case vk::VK_MENU_RIGHT:
+                case vk::VK_TAB:
                     sel = (sel + 1) % n; drawBtns(); OSD::clickNoPause(); break;
-                case fabgl::VK_MENU_ENTER:
+                case vk::VK_MENU_ENTER:
                     OSD::clickNoPause(); return sel;
-                case fabgl::VK_ESCAPE: case fabgl::VK_F1:
+                case vk::VK_ESCAPE: case vk::VK_F1:
                     OSD::clickNoPause(); return esc_result;
                 default: break;
             }
@@ -267,7 +265,7 @@ void uiToast(const char* msg, bool warn, int timeout_ms) {
     gfxResumePalette();
     drawBox(msg, nullptr, 0, warn ? C_ICON_R : C_ACCENT);
 
-    fabgl::VirtualKeyItem k;
+    vk::VirtualKeyItem k;
     int waited = 0;
     while (timeout_ms == 0 || waited < timeout_ms) {
         if (nextKeyDown(k)) return;
@@ -301,7 +299,7 @@ void uiOsdMsg(const char* msg, uint8_t level, uint16_t ms) {
     drawBox(msg, nullptr, 0, border, 0, /*shadow=*/false);   // over the live screen
     if (!ms) return;               // persistent notice: caller repaints later
 
-    fabgl::VirtualKeyItem k;
+    vk::VirtualKeyItem k;
     int waited = 0;
     while (waited < (int)ms) {
         if (nextKeyDown(k)) break;
@@ -314,16 +312,14 @@ void uiOsdMsg(const char* msg, uint8_t level, uint16_t ms) {
 // ── inline line editor ─────────────────────────────────────────────────────────
 
 bool uiEditLine(int x, int y, int wpx, string& io, size_t maxlen, bool mask) {
-    Debug::log("uiEditLine: sp=%08x wpx=%d len=%u\n", debug_sp(), wpx, (unsigned)io.size());
     gfxResumePalette();
     const int lh   = UI_FONT_H + 2;
     const int vis  = wpx / glyphW();
     if (vis < 2) return false;
 
-    auto kbd = uiKeyboard();
     // Drain whatever is still queued (the Enter that opened this prompt, or a
     // repeat-injected synthetic) so it cannot confirm an untouched field.
-    { fabgl::VirtualKeyItem drain; while (kbd->virtualKeyAvailable()) kbd->getNextVirtualKey(&drain); }
+    { vk::VirtualKeyItem drain; while (vk::frank_vk_available()) vk::frank_vk_next(&drain); }
 
     // While this editor owns the keyboard, Space must be a character, not a
     // VK_MENU_ENTER confirm (see g_ui_text_entry in ESPectrum.h). RAII so every
@@ -338,7 +334,7 @@ bool uiEditLine(int x, int y, int wpx, string& io, size_t maxlen, bool mask) {
     size_t cur = io.size();                 // cursor = insertion point
     int scroll = 0;
 
-    fabgl::VirtualKeyItem k;
+    vk::VirtualKeyItem k;
     uint8_t blink = 0;
     bool cursorOn = true;
 
@@ -370,33 +366,33 @@ bool uiEditLine(int x, int y, int wpx, string& io, size_t maxlen, bool mask) {
         cursorOn = true;
 
         switch (k.vk) {
-            case fabgl::VK_MENU_ENTER:  OSD::clickNoPause(); return true;
-            case fabgl::VK_ESCAPE:
-            case fabgl::VK_F1:          OSD::clickNoPause(); return false;
-            case fabgl::VK_MENU_LEFT:   if (cur) cur--; break;
-            case fabgl::VK_MENU_RIGHT:  if (cur < io.size()) cur++; break;
-            case fabgl::VK_MENU_HOME:
-            case fabgl::VK_HOME:        cur = 0; break;
-            case fabgl::VK_END:         cur = io.size(); break;
-            case fabgl::VK_MENU_BS:
+            case vk::VK_MENU_ENTER:  OSD::clickNoPause(); return true;
+            case vk::VK_ESCAPE:
+            case vk::VK_F1:          OSD::clickNoPause(); return false;
+            case vk::VK_MENU_LEFT:   if (cur) cur--; break;
+            case vk::VK_MENU_RIGHT:  if (cur < io.size()) cur++; break;
+            case vk::VK_MENU_HOME:
+            case vk::VK_HOME:        cur = 0; break;
+            case vk::VK_END:         cur = io.size(); break;
+            case vk::VK_MENU_BS:
                 if (cur) { io.erase(cur - 1, 1); cur--; }
                 break;
-            case fabgl::VK_DELETE:
+            case vk::VK_DELETE:
                 if (cur < io.size()) io.erase(cur, 1);
                 break;
-            case fabgl::VK_TAB:
+            case vk::VK_TAB:
                 if (mask) reveal = !reveal;     // peek at the password
                 break;
             default:
-                if (k.ASCII >= 32 && k.ASCII < 127 && io.size() < maxlen) {
+                if (k.ascii >= 32 && k.ascii < 127 && io.size() < maxlen) {
                     // The keyboard layer reports letters as 'A'..'Z' and symbols
                     // unshifted — apply case and the US shift map here, exactly
                     // like the classic inlineTextEdit (passwords need both).
-                    char c = (char)k.ASCII;
-                    const bool shift = kbd->isVKDown(fabgl::VK_LSHIFT) ||
-                                       kbd->isVKDown(fabgl::VK_RSHIFT);
+                    char c = (char)k.ascii;
+                    const bool shift = vk::frank_vk_down(vk::VK_LSHIFT) ||
+                                       vk::frank_vk_down(vk::VK_RSHIFT);
                     if (c >= 'A' && c <= 'Z') {
-                        const bool caps = kbd->isVKDown(fabgl::VK_CAPSLOCK);
+                        const bool caps = vk::frank_vk_down(vk::VK_CAPSLOCK);
                         if (!shift && !caps) c = (char)(c - 'A' + 'a');
                     } else if (shift) {
                         c = shiftSymUS(c);
@@ -483,25 +479,25 @@ int uiPickListCb(const char* title, int n, UiRowCb cb, int initial, int wchars,
     };
     drawIt();
 
-    fabgl::VirtualKeyItem k;
+    vk::VirtualKeyItem k;
     while (1) {
         if (nextKeyDown(k)) {
             int ns = sel;
             switch (k.vk) {
-                case fabgl::VK_MENU_UP:    ns = sel - 1; break;
-                case fabgl::VK_MENU_DOWN:  ns = sel + 1; break;
-                case fabgl::VK_PAGEUP:     ns = sel - rows; break;
-                case fabgl::VK_PAGEDOWN:   ns = sel + rows; break;
-                case fabgl::VK_MENU_HOME:
-                case fabgl::VK_HOME:       ns = 0; break;
-                case fabgl::VK_END:        ns = n - 1; break;
-                case fabgl::VK_MENU_ENTER: OSD::clickNoPause(); return sel;
-                case fabgl::VK_F8:
-                case fabgl::VK_DELETE:
+                case vk::VK_MENU_UP:    ns = sel - 1; break;
+                case vk::VK_MENU_DOWN:  ns = sel + 1; break;
+                case vk::VK_PAGEUP:     ns = sel - rows; break;
+                case vk::VK_PAGEDOWN:   ns = sel + rows; break;
+                case vk::VK_MENU_HOME:
+                case vk::VK_HOME:       ns = 0; break;
+                case vk::VK_END:        ns = n - 1; break;
+                case vk::VK_MENU_ENTER: OSD::clickNoPause(); return sel;
+                case vk::VK_F8:
+                case vk::VK_DELETE:
                     if (fkey) { *fkey = 8; OSD::clickNoPause(); return sel; }
                     break;
-                case fabgl::VK_ESCAPE: case fabgl::VK_F1:
-                case fabgl::VK_MENU_LEFT:  OSD::clickNoPause(); return -1;
+                case vk::VK_ESCAPE: case vk::VK_F1:
+                case vk::VK_MENU_LEFT:  OSD::clickNoPause(); return -1;
                 default: break;
             }
             if (ns < 0) ns = 0;
@@ -589,23 +585,23 @@ int uiFastPick(const char* title, const char* const* items, const bool* enabled,
     };
     drawIt();
 
-    fabgl::VirtualKeyItem k;
+    vk::VirtualKeyItem k;
     while (1) {
         if (nextKeyDown(k)) {
             int d = -1;
-            if (k.vk >= fabgl::VK_0 && k.vk <= fabgl::VK_9) d = k.vk - fabgl::VK_0;
-            else if (k.vk >= fabgl::VK_KP_0 && k.vk <= fabgl::VK_KP_9) d = k.vk - fabgl::VK_KP_0;
+            if (k.vk >= vk::VK_0 && k.vk <= vk::VK_9) d = k.vk - vk::VK_0;
+            else if (k.vk >= vk::VK_KP_0 && k.vk <= vk::VK_KP_9) d = k.vk - vk::VK_KP_0;
             if (d >= 0) {
                 if (d < n && ok(d)) { OSD::clickNoPause(); return d; }
                 continue;
             }
             int step = 0;
             switch (k.vk) {
-                case fabgl::VK_MENU_UP:    step = -1; break;
-                case fabgl::VK_MENU_DOWN:  step = +1; break;
-                case fabgl::VK_MENU_ENTER: OSD::clickNoPause(); return sel;
-                case fabgl::VK_ESCAPE: case fabgl::VK_F1:
-                case fabgl::VK_MENU_LEFT:  OSD::clickNoPause(); return -1;
+                case vk::VK_MENU_UP:    step = -1; break;
+                case vk::VK_MENU_DOWN:  step = +1; break;
+                case vk::VK_MENU_ENTER: OSD::clickNoPause(); return sel;
+                case vk::VK_ESCAPE: case vk::VK_F1:
+                case vk::VK_MENU_LEFT:  OSD::clickNoPause(); return -1;
                 default: break;
             }
             if (step) {
@@ -677,9 +673,7 @@ static void textPageRun(const char* title, const char* body,
     gfxResumePalette();
     // Drain the key that opened this page (F1/Enter may still be held — its
     // auto-repeat would close the page the moment it appears).
-    { auto kbd = uiKeyboard();
-      fabgl::VirtualKeyItem d;
-      while (kbd->virtualKeyAvailable()) kbd->getNextVirtualKey(&d); }
+    { vk::VirtualKeyItem d; while (vk::frank_vk_available()) vk::frank_vk_next(&d); }
     const int sc  = Sf.glyphScale;
     const int lh  = UI_FONT_H + 2;
     // Same inset the menu and the browser use (LY.pad/L.pad = 2*sc), so the
@@ -762,22 +756,22 @@ static void textPageRun(const char* title, const char* body,
     };
     drawBody();
 
-    fabgl::VirtualKeyItem k;
+    vk::VirtualKeyItem k;
     int idle_ms = 0;
     while (1) {
         if (nextKeyDown(k)) {
             int nt = top;
             switch (k.vk) {
-                case fabgl::VK_MENU_UP:    nt = top - 1; break;
-                case fabgl::VK_MENU_DOWN:  nt = top + 1; break;
-                case fabgl::VK_PAGEUP:     nt = top - rows; break;
-                case fabgl::VK_PAGEDOWN:   nt = top + rows; break;
-                case fabgl::VK_MENU_HOME:
-                case fabgl::VK_HOME:       nt = 0; break;
-                case fabgl::VK_END:        nt = maxTop; break;
-                case fabgl::VK_MENU_ENTER:
-                case fabgl::VK_ESCAPE: case fabgl::VK_F1:
-                case fabgl::VK_MENU_LEFT:
+                case vk::VK_MENU_UP:    nt = top - 1; break;
+                case vk::VK_MENU_DOWN:  nt = top + 1; break;
+                case vk::VK_PAGEUP:     nt = top - rows; break;
+                case vk::VK_PAGEDOWN:   nt = top + rows; break;
+                case vk::VK_MENU_HOME:
+                case vk::VK_HOME:       nt = 0; break;
+                case vk::VK_END:        nt = maxTop; break;
+                case vk::VK_MENU_ENTER:
+                case vk::VK_ESCAPE: case vk::VK_F1:
+                case vk::VK_MENU_LEFT:
                     OSD::clickNoPause();
                     return;
                 default: break;
@@ -820,7 +814,6 @@ void uiTextPageLive(const char* title, const char* (*refresh)(), int period_ms,
 // ── boxed prompt ───────────────────────────────────────────────────────────────
 
 bool uiPrompt(const char* title, string& io, size_t maxlen, bool mask, bool allowEmpty) {
-    Debug::log("uiPrompt: sp=%08x '%s'\n", debug_sp(), title);
     gfxResumePalette();
     const int pad = 4 * Sf.glyphScale;
     const int lh  = UI_FONT_H + 2;

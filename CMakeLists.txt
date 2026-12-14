@@ -127,9 +127,6 @@ add_executable(pico-amiga
     src/pico/ui/UiLogo.c
     src/pico/ui/UiPlatform.cpp
     src/pico/ui/UiStats.cpp
-    # pico-speccy's keyboard layer (fabgl virtual keys) over MURR's input.
-    src/pico/keyboard/keyboard.cpp
-    src/pico/keyboard/codepages.cpp
 )
 include(cmake/roms.cmake)
 amiga_builtin_roms(pico-amiga)
@@ -156,7 +153,7 @@ endif()
 target_compile_definitions(pico-amiga PRIVATE FRANK_AUDIO_RING=512 FRANK_HDMI_AUDIO_RING=512
     FRANK_AUDIO_DMA_FRAMES=64 FRANK_AUDIO_HAT_WITH_PS2=1 FRANK_PIO_I2S=${I2S_PIO_NUM}
     FRANK_CONSOLE_LINE=128)   # the UART console's command line (~C cmd~): 2 x 1 KB by default
-target_include_directories(pico-amiga PRIVATE src/pico src/pico/ui src/pico/keyboard external)
+target_include_directories(pico-amiga PRIVATE src/pico src/pico/ui external)
 target_compile_definitions(pico-amiga PRIVATE ${BOARD_DEFS}
     CPU_MHZ=${CPU_MHZ} PORT_VERSION="${PORT_VERSION}" CONFIG_BOARD_TAG="${BOARD_TAG}"
     # MURR's platform, built into this target: the SDK board header's clock
@@ -180,14 +177,12 @@ endif()
 target_compile_definitions(pico-amiga PRIVATE ${AMIGA_FATFS_DEFS}
     SDCARD_READ_CRC=0 SDCARD_READ_RETRIES=1)
 target_compile_options(pico-amiga PRIVATE -Wall -Wextra -Wno-unused-parameter)
-# Third-party code (pico-speccy's fabgl keyboard layer, MURR's): keep its warnings out of ours.
+# Third-party code (MURR's): keep its warnings out of ours.
 set_source_files_properties(
-    src/pico/keyboard/keyboard.cpp src/pico/keyboard/codepages.cpp
     ${MURR_SUBMODULE}/drivers/input/ps2/ps2.c ${MURR_SUBMODULE}/drivers/input/usbhid/xinput_host.c
     PROPERTIES COMPILE_OPTIONS "-w")
 # The menu's node/option tables leave trailing fields to their zero default (the
-# pico-speccy style), its labels are cut to fit on purpose (snprintf), and
-# pico-speccy's codepages.h compares int with unsigned.
+# pico-speccy style), its labels are cut to fit on purpose (snprintf).
 file(GLOB UI_SRC ${CMAKE_CURRENT_LIST_DIR}/src/pico/ui/*.cpp)
 set_source_files_properties(${UI_SRC} src/pico/app/Config.cpp src/pico/input.cpp
     PROPERTIES COMPILE_OPTIONS "-Wno-missing-field-initializers;-Wno-sign-compare;-Wno-format-truncation")

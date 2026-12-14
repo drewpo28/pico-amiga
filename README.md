@@ -240,7 +240,6 @@ their licences:
 | File system | FatFs, ChaN |
 | SD card driver | Elehobica (BSD-2, via pico-speccy) |
 | USB host | TinyUSB (MIT), Ha Thach; XInput from usb64 (MIT), Ryan Wendland |
-| Keyboard queue | FabGL, Fabrizio Di Vittorio |
 | PS/2, VGA | the Murmulator community |
 | Audio output (I2S, PWM, PCM5122, HDMI) | [MURR](https://github.com/rh1tech/murr) (MIT), Mikhail Matveev |
 | HSTX scanout structure | Raspberry Pi pico-examples (BSD-3) |
