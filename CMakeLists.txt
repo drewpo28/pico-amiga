@@ -154,7 +154,8 @@ else()
     set(I2S_PIO_NUM 2)
 endif()
 target_compile_definitions(pico-amiga PRIVATE FRANK_AUDIO_RING=512 FRANK_HDMI_AUDIO_RING=512
-    FRANK_AUDIO_DMA_FRAMES=64 FRANK_AUDIO_HAT_WITH_PS2=1 FRANK_PIO_I2S=${I2S_PIO_NUM})
+    FRANK_AUDIO_DMA_FRAMES=64 FRANK_AUDIO_HAT_WITH_PS2=1 FRANK_PIO_I2S=${I2S_PIO_NUM}
+    FRANK_CONSOLE_LINE=128)   # the UART console's command line (~C cmd~): 2 x 1 KB by default
 target_include_directories(pico-amiga PRIVATE src/pico src/pico/ui src/pico/drivers
     src/pico/drivers/input external)
 target_compile_definitions(pico-amiga PRIVATE ${BOARD_DEFS}

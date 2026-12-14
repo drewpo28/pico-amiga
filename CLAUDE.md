@@ -54,9 +54,10 @@ schemes rather than rewriting. Details that only some tasks need are in docs/not
 VS Code Cortex-Debug with pico-speccy's `picospec-tools` extension: Ctrl+Alt+S
 screenshot (`tools/screenshot.gdb` + `fb2png.py` -> /tmp/pico-amiga_screen.png),
 Ctrl+Alt+M memory dump (`memdump.gdb` + `memdump.py` -> /tmp/pico-amiga_dump.log).
-The cores are separate GDB threads. Debug > UART log prints the PERF line;
-Debug > PC profiler adds PROF (core 0) and PROF1 (core 1) lines, resolved with
-`tools/pcprof.py LOG ELF [--core 1]` against the same ELF.
+The cores are separate GDB threads. Debug > UART log prints the PERF line and
+is MURR's console (`~C help~`, `~BOOT~` on the RX pin, DBG_UART_RX_PIN);
+Debug > PC profiler dumps core 0, then core 1 ("PROF core N", PROF BEGIN..END),
+resolved with `tools/pcprof.py LOG ELF [--core 1]` against the same ELF.
 
 ## Where the details are
 

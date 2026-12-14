@@ -124,8 +124,8 @@ static int clock_overclock(int mhz, int flash_mhz, int vreg_mv) {
 // returns from video_start(): its encode loop pumps the renderer itself.
 static void core1_main(void) {
     video_start(fb);
+    frank_prof_core1_init();         // Debug > PC profiler: this core's sampler (MURR's, idle until asked)
     for (;;) {
-        board_pcprof_core1_poll();   // Debug > PC profiler: this core's SysTick
 #ifndef FRANK_HOST
         if (frank_video_pump()) continue;   // the LUT's lines (PIO HDMI), ahead of the beam
 #endif
@@ -226,7 +226,7 @@ int main(void) {
 #ifdef DBG_UART_TX_PIN
     // a failed probe of the log's pin released it: the log back, unless a chip sits there
     if (dbg_uart_active() && !(psram && psram_cs == DBG_UART_TX_PIN))
-        gpio_set_function(DBG_UART_TX_PIN, GPIO_FUNC_UART);
+        dbg_uart_pins();
 #endif
     BOOT_STEP("psram %u KB on CS1 GPIO %u", (unsigned)(psram / KB), psram_cs);
     // The platform is up: the SDK's boot log (the reset's cause, the clocks, the
@@ -254,14 +254,12 @@ int main(void) {
     frank_watchdog_stop();
     printf("psram %u KB (SCK <= %d MHz), video %s\n", (unsigned)(psram / KB), psram_mhz,
            video_is_vga() ? "VGA" : "HDMI");
-    dbg_uart_pump();
     if (psram < 2 * MB) {
         // red: nothing answered; yellow: a part answered its ID and failed the read-back
         uint8_t mf, kgd;
         const int answered = frank_psram_answered_cs(&mf, &kgd);
         if (answered >= 0)
             printf("psram: a part on CS1 GPIO %d answered ID %02X %02X and failed its read-back\n", answered, mf, kgd);
-        dbg_uart_pump();
         fail(answered >= 0 ? 0xFF0 : 0xF00);
     }
     uint8_t *ps = (uint8_t *)FRANK_PSRAM_BASE;
@@ -275,7 +273,8 @@ int main(void) {
     // 2 MB PSRAM has no band, and its track comes from the heap.
     const uint32_t chip_area = psram >= 8 * MB ? 2 * MB : 1 * MB;
     uint8_t *const hi = ps + chip_area + 1 * MB;
-    const uint32_t misc = 64 * KB;
+    const uint32_t misc = 80 * KB;
+    _Static_assert(FRANK_PROF_BUFFER_BYTES <= 16 * 1024, "the profiler's 16 KB at hi + 64 KB");
     if (ui_stats_buffer_size() > 16 * KB || AMIGA_TRACK_WORDS * 2 > 16 * KB)
         fail(0xF00);                 // a build error in all but name
     const bool more = psram > chip_area + 1 * MB + misc;
@@ -284,10 +283,10 @@ int main(void) {
     if (!cfg.track) fail(0xF00);
     int16_t *audio_ring = more ? (int16_t *)(hi + 32 * KB) : malloc(AUDIO_FRAMES * 4);
     if (!audio_ring) fail(0xF00);
-    if (more) board_pcprof_mem(hi + 48 * KB);   // Debug > PC profiler's tables (4 KB)
-    if (more) dbg_uart_move_ring(hi + 52 * KB); // Debug > UART log's ring (4 KB), out of the heap
+    if (more) dbg_uart_move_ring(hi + 48 * KB, 8 * KB);   // Debug > UART log's ring (8 KB), out of the heap
     if (more) ui_psram_scratch(hi + 56 * KB);   // the menu's line and labels (4 KB), out of the heap
     if (more) machine_cd_mem(hi + 60 * KB);     // the CD32's TOC and NVRAM (4 KB), out of the heap
+    if (more) frank_prof_buffer(hi + 64 * KB);  // Debug > PC profiler's samples (16 KB, MURR's)
     machine_init(ps + chip_area, ps + chip_area + 512 * KB, more ? hi + misc : NULL,
                  more ? psram - (chip_area + 1 * MB) - misc : 0, chip_area);
 
@@ -344,8 +343,8 @@ int main(void) {
             }
         }
         if (!warp)
-            while ((int32_t)(video_lines() - next) < 0) { input_poll(); dbg_uart_pump(); }
-        dbg_uart_pump();
+            while ((int32_t)(video_lines() - next) < 0) input_poll();
+        dbg_uart_poll();
         // A slow frame simply runs late (the next starts at once, back on the
         // grid); more than a frame late, the grid moves on.
         const uint32_t late = warp ? 0 : video_lines() - next;

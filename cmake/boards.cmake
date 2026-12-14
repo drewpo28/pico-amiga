@@ -107,7 +107,7 @@ if(CARRIER STREQUAL "MURM2")
     set(BOARD_DEFS
         MURM2=1
         KBD_CLOCK_PIN=2 KBD_DATA_PIN=3
-        DBG_UART_TX_PIN=0                     # Debug > UART log: UART0, a free pin
+        DBG_UART_TX_PIN=0 DBG_UART_RX_PIN=1   # Debug > UART log: UART0, free pins
         I2S_DATA_PIO=9 I2S_BCK_PIO=10 I2S_LCK_PIO=11
         PWM_PIN0=10 PWM_PIN1=11
         USE_NESPAD NES_GPIO_CLK=20 NES_GPIO_LAT=21 NES_GPIO_DATA=${W_HDR26}   # joy2: +1
@@ -119,7 +119,7 @@ elseif(CARRIER STREQUAL "PICO_PC")
         KBD_CLOCK_PIN=0 KBD_DATA_PIN=1
         # UART log on the DBG1 header (UART0); GP0 is the PS/2 clock, so the
         # keyboard moves to the free pair GP10/11 while the log is on.
-        DBG_UART_TX_PIN=0 DBG_UART_KBD_CLOCK_PIN=10
+        DBG_UART_TX_PIN=0 DBG_UART_RX_PIN=1 DBG_UART_KBD_CLOCK_PIN=10
         # No I2S on this board (all three pins equal = "unsupported").
         I2S_DATA_PIO=${W_HDR26} I2S_BCK_PIO=${W_HDR26} I2S_LCK_PIO=${W_HDR26}
         PWM_PIN0=${W_HDR27} PWM_PIN1=${W_HDR28}
@@ -132,7 +132,7 @@ elseif(CARRIER STREQUAL "PICO_DV")
     set(BOARD_DEFS
         PICO_DV=1
         KBD_CLOCK_PIN=14 KBD_DATA_PIN=15
-        DBG_UART_TX_PIN=20                    # UART log: UART1 (UXT1-3)
+        DBG_UART_TX_PIN=20 DBG_UART_RX_PIN=21 # UART log: UART1 (UXT1-3)
         I2S_DATA_PIO=${W_HDR26} I2S_BCK_PIO=${W_HDR27} I2S_LCK_PIO=${W_HDR28}
         PWM_PIN0=${W_HDR26} PWM_PIN1=${W_HDR27}
         FRANK_PIO_SD=1                        # the SD card on pio1 (the board file: pio0, the video's)
@@ -143,7 +143,7 @@ elseif(CARRIER STREQUAL "ZERO2")
     set(VIDEO PIO)
     set(BOARD_DEFS
         ZERO2=1
-        DBG_UART_TX_PIN=20                    # UART log: UART1
+        DBG_UART_TX_PIN=20 DBG_UART_RX_PIN=21 # UART log: UART1 (RX is the HAT's I2S data when fitted)
         # PS/2 moves to the ALT pair when the PCM5122 board (I2C on 2/3) is fitted.
         KBD_CLOCK_PIN=2 KBD_DATA_PIN=3 KBD_ALT_CLOCK_PIN=14 KBD_ALT_DATA_PIN=15
         PCM5122_I2S_DATA=21 PCM5122_I2S_BCK=18 PCM5122_I2S_LCK=19
@@ -160,7 +160,7 @@ else()  # MURM
         KBD_CLOCK_PIN=0 KBD_DATA_PIN=1
         # UART log on the J6 header (UART0); GP0 is the PS/2 clock, so the
         # keyboard moves to GP16/17, which is the NES pad's data: the pad is off.
-        DBG_UART_TX_PIN=0 DBG_UART_KBD_CLOCK_PIN=16 DBG_UART_NES_OFF
+        DBG_UART_TX_PIN=0 DBG_UART_RX_PIN=1 DBG_UART_KBD_CLOCK_PIN=16 DBG_UART_NES_OFF
         I2S_DATA_PIO=${W_HDR26} I2S_BCK_PIO=${W_HDR27} I2S_LCK_PIO=${W_HDR28}
         PWM_PIN0=${W_HDR26} PWM_PIN1=${W_HDR27}
         USE_NESPAD NES_GPIO_CLK=14 NES_GPIO_LAT=15 NES_GPIO_DATA=16

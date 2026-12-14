@@ -30,7 +30,7 @@ public:
     static uint16_t max_psram_freq; // PSRAM SCK limit, MHz (default 166; 135 is the cap)
     static uint8_t  audio_out;      // 0 auto (I2S or PWM), 1 PWM, 2 I2S, 3 HDMI only (audio_out.c)
     static bool     dbg_uart;       // Debug > UART log (dbg_uart.c)
-    static bool     pcprof;         // Debug > PC profiler (board_pcprof; never saved)
+    static bool     pcprof;         // Debug > PC profiler (perf_prof_set; never saved)
     // Sound
     static uint8_t  volume;         // 0..16 (16 = full scale)
     static uint8_t  audio_filter;   // Audio > Filter: 0 auto (by machine), 1 A500, 2 A1200, 3 off (amiga_set_audio_filter)

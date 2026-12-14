@@ -37,6 +37,12 @@
   pad wiring). `src/pico/drivers/` keeps pico-speccy's fabgl VK keyboard queue; local
   changes are marked `PICO-AMIGA:`, and `drivers/input_glue.h` stands in for
   pico-speccy's Config/Debug/ESPectrum.
+- The UART log is MURR's run-time console (`frank_console_uart_*`, `src/pico/dbg_uart.c`):
+  printf into a ring sent by the UART's TX interrupt (heap 4 KB until PSRAM is up,
+  then 8 KB at PSRAM hi + 48 KB), and the console protocol on DBG_UART_RX_PIN
+  (`~C help~`, `~BOOT~` to reflash, `~RST~`), polled from the main loop. RX is
+  GPIO 1 (MURM2 / PICO_PC / MURM: on PICO_PC and MURM the PS/2 keyboard has moved
+  off it with the log on) or 21 (PICO_DV, ZERO2: there also the PCM5122's I2S data).
 - The sound is MURR's too (`frank_audio`: PWM by DMA, I2S on PIO by DMA, the PCM5122
   board, HDMI), one output picked at boot (Audio > Output). `src/pico/audio_out.c`
   pumps it from a 1 ms alarm (core 0, in RAM): `audio_reader.h` reads the Paula ring
@@ -140,8 +146,10 @@
   CPU-bound seconds in the data reads, the fetch window's reads and the dispatch
   loop (the 128 KB handler index in flash), ~170 cycles an instruction; the
   bitplane reads (dma_unit, 20% of the render-bound seconds) are the same PSRAM
-  behind 8-byte XIP lines.  Debug > PC profiler now samples core 1 too ("PROF1"
-  lines, `tools/pcprof.py --core 1`; core 1's loop polls board_pcprof_core1_poll).
+  behind 8-byte XIP lines.  Debug > PC profiler is MURR's sampler since
+  2026-12-14 (`frank_prof_*`, 4096 PCs at 200 us a run, core 0 and core 1 in
+  turn, ~3 s each on the wire; `tools/pcprof.py [--core 1]` sums them by
+  function and 64-byte bucket; the older bucket tables were pico-speccy's PcProf).
 - **Check where AMIGA_HOT code lands** (`arm-none-eabi-nm`): a static AMIGA_HOT
   function inlined into a flash caller runs from flash. run_line sat inside
   amiga_run_frame that way (now noinline), the blits inside blitter.c's start().

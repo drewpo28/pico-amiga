@@ -71,7 +71,7 @@ enum SettingFlags : uint16_t {
     X(SET_A600_CHIP,   AC_LIVE, 0,                             get_a600chip,  put_a600chip,  hook_a600chip) \
     /* retired (was Debug > A1200 load test; the bench's --load-test has it) */ \
     X(SET_LOAD_TEST,   AC_PURE, 0,                             get_retired,   put_retired,   nullptr) \
-    /* Debug > PC profiler: board_pcprof, this session only */ \
+    /* Debug > PC profiler: perf_prof_set (MURR's sampler), this session only */ \
     X(SET_PCPROF,      AC_LIVE, 0,                             get_pcprof,    put_pcprof,    hook_pcprof) \
     /* Machine > A1200 > Chip bus waits: amiga_set_chip_bus */ \
     X(SET_CHIP_BUS,    AC_LIVE, 0,                             get_chipbus,   put_chipbus,   hook_chipbus) \

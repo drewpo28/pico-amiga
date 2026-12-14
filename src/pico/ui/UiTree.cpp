@@ -1109,11 +1109,12 @@ static bool p_dbgUartPin() {
 }
 
 static const Node kDebug[] = {
-    // TX-only 115200 log on the board's DBG_UART_TX_PIN: boot messages and a
-    // PERF line a second. Reboot-class (the keyboard may move off the pin).
+    // 115200 log on the board's DBG_UART_TX_PIN (MURR's console protocol on its
+    // RX pin): boot messages and a PERF line a second. Reboot-class (the
+    // keyboard may move off the pin).
     NM_BOOL("UART log", SET_DBG_UART, p_dbgUartPin),
-    // Core 0's hot code, sampled 8000 times a second: PROF lines after each PERF
-    // line (with UART log on); tools/pcprof.py names them from the ELF.
+    // Each core's code, 4096 PCs sampled every 200 us, in turn (MURR's sampler):
+    // PROF BEGIN..END blocks (with UART log on); tools/pcprof.py names them.
     NM_BOOL("PC profiler", SET_PCPROF, nullptr),
 };
 

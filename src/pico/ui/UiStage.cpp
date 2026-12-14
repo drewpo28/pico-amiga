@@ -13,6 +13,7 @@
 #include "roms.h"
 #include "machine.h"
 #include "board.h"
+#include "dbg_uart.h"
 #include "ui.h"
 #include "UiPlatform.h"
 extern "C" {
@@ -100,7 +101,7 @@ static int32_t get_retired() { return 0; }
 static void    put_retired(int32_t) {}
 NM_BOOL_ACCESS(pcprof,    pcprof)
 static bool hook_pcprof(int32_t, int32_t) {
-    if (!board_pcprof(Config::pcprof)) Config::pcprof = false;
+    if (!perf_prof_set(Config::pcprof)) Config::pcprof = false;
     return true;
 }
 // The A600's chip RAM: a cold start when the A600 is running (the menu says so).

@@ -22,10 +22,11 @@ extern "C" {
 static bool dbg_on;
 extern "C" bool dbg_uart_start(bool want) { dbg_on = want; return want; }
 extern "C" bool dbg_uart_active(void) { return dbg_on; }
-extern "C" void dbg_uart_pump(void) { fflush(stdout); }
+extern "C" void dbg_uart_poll(void) { fflush(stdout); }
 extern "C" void dbg_uart_flush(void) { fflush(stdout); }
-extern "C" void dbg_uart_move_ring(void *) {}                  // stdout has no ring
+extern "C" void dbg_uart_move_ring(void *, uint32_t) {}        // stdout has no ring
 extern "C" void dbg_uart_reclock(void) {}
+extern "C" void dbg_uart_pins(void) {}
 
 // board.h: the profiler's clock (nanoseconds on a PC).
 extern "C" uint32_t board_cycles(void) {
@@ -33,15 +34,15 @@ extern "C" uint32_t board_cycles(void) {
         std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 extern "C" uint32_t board_cycles_per_us(void) { return 1000; }
-// No XIP cache and no SysTick profiler on a PC.
+// No XIP cache and no PC sampler on a PC.
 extern "C" void board_xip_counts(uint32_t *hit, uint32_t *acc) { *hit = *acc = 0; }
-extern "C" bool board_pcprof(bool on) { (void)on; return false; }
-extern "C" void board_pcprof_mem(void *p) { (void)p; }
 extern "C" void board_psram_bench(uint8_t *p) { (void)p; }
-extern "C" void board_pcprof_dump(void) {}
-extern "C" volatile uint8_t board_pcprof_c1_want;
-volatile uint8_t board_pcprof_c1_want;
-extern "C" void board_pcprof_core1_apply(void) {}
+extern "C" void frank_prof_core1_init(void) {}
+extern "C" void frank_prof_start(uint32_t) {}
+extern "C" void frank_prof_start_core1(uint32_t) {}
+extern "C" bool frank_prof_dump_if_done(void) { return false; }
+extern "C" void frank_prof_stop(void) {}
+extern "C" void frank_prof_buffer(void *) {}
 extern "C" void board_load_cpu_overlay(int cpu) { (void)cpu; }
 // System info (Win+F1): what a PC can say for the board.
 static const uint8_t host_jedec[3] = { 0, 0, 0 };

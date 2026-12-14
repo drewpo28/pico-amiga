@@ -59,6 +59,11 @@ our audio drivers stay for now) and the W / WS modifier still open.** Read from 
   the frank-dev MCP driving it), the crash screen hook, the boot guard, the watchdog,
   crumbs, the PC profiler of both cores (`tools/prof.py`). For pico-amiga this replaces
   `dbg_uart`, `board_pcprof` and the `PICO_AMIGA_KEYS` bench hooks with one mechanism.
+  **Done 2026-12-14 (but the bench hooks):** MURR got a run-time UART console
+  (`frank_console_uart_start` / `_move` / `_flush` / `_reclock` / `_pins`: pico-amiga's
+  buffered log, started by Debug > UART log on the board's own pins, the protocol on an
+  RX pin) and `frank_prof_stop()`; `board_pcprof` is gone, Debug > PC profiler runs
+  `frank_prof_start` / `frank_prof_start_core1`, `tools/pcprof.py` reads PROF BEGIN..END.
   USB host on the native port leaves the console on the UART, which is where
   pico-amiga's log is today.
 - **Audio codecs** (`drivers/audio`): I2S (TDA1387, PCM5102), PWM by DMA paced by the PWM
