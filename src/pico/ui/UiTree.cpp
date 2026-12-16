@@ -1114,7 +1114,6 @@ static const Node kOverclock[] = {
 };
 
 static const Node kOptions[] = {
-    NM_BOOL("Warp (Win+F2)", SET_WARP, nullptr),
     NM_SUB("Overclock", kOverclock, nullptr),
     NM_SUB("Interface", kInterface, nullptr),
 };

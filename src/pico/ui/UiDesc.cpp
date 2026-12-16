@@ -380,12 +380,6 @@ static int describeOther(uint16_t setting, int32_t v, DescLine* out, int max) {
             n = rule(out, n, max, "own pace");
         }
         break;
-    case SET_WARP:
-        n = rule(out, n, max, "As fast as the board");
-        n = rule(out, n, max, "goes, no sound, a few");
-        n = rule(out, n, max, "pictures; Win+F2 toggles");
-        n = sub(out, n, max, "Kept", "until a reboot", DESC_PLAIN);
-        break;
     case SET_VGA_COLOUR:
         switch (v) {
         case 0: n = rule(out, n, max, "2x2 dither: smooth");
