@@ -178,6 +178,7 @@ void Config::load() {
     if (volume > 16) volume = 16;
     if (audio_out > 3) audio_out = 0;
     if (max_flash_freq < 33 || max_flash_freq > 166) max_flash_freq = 66;
+    if (max_flash_freq > 133) max_flash_freq = 133;   // 166 left the menu (168 MHz at 504 does not read)
     if (max_psram_freq < 66 || max_psram_freq > 166) max_psram_freq = 166;
     nvs_get_u8 ("machine",       machine,      sts);
     nvs_get_u8 ("a600_chip",     a600_chip,    sts);
@@ -384,3 +385,57 @@ bool Config::loadPendingVideoMode(uint8_t& hdmi_vm, uint8_t& vga_vm) {
 }
 
 void Config::clearPendingVideoMode() { f_unlink(VMODE_PENDING); }
+
+// ---- the clocks on trial -----------------------------------------------------------------
+#define CLOCKS_TRY CONFIG_DIR_BOARD "/clocks_try.nvs"
+#define CLOCKS_OK  CONFIG_DIR_BOARD "/clocks_ok.nvs"
+
+static bool s_clocks_trial;
+
+static void clocks_sig(char* s, size_t n) {
+    snprintf(s, n, "%u,%u,%u,%u", (unsigned)Config::cpu_mhz, (unsigned)Config::vreg_mv,
+             (unsigned)Config::max_flash_freq, (unsigned)Config::max_psram_freq);
+}
+
+static bool clocks_file_is(const char* path, const char* sig) {
+    FIL f;
+    char b[32];
+    UINT got = 0;
+    if (f_open(&f, path, FA_READ) != FR_OK) return false;
+    f_read(&f, b, sizeof b - 1, &got);
+    f_close(&f);
+    b[got] = 0;
+    return !strcmp(b, sig);
+}
+
+static bool clocks_file_write(const char* path, const char* sig) {
+    FIL f;
+    UINT put = 0;
+    if (!mkdir_parents(CONFIG_DIR_BOARD)) return false;
+    if (f_open(&f, path, FA_WRITE | FA_CREATE_ALWAYS) != FR_OK) return false;
+    f_write(&f, sig, (UINT)strlen(sig), &put);
+    return f_close(&f) == FR_OK && put == strlen(sig);
+}
+
+bool Config::clocksTrialBegin() {
+    char sig[32];
+    FILINFO fi;
+    clocks_sig(sig, sizeof sig);
+    s_clocks_trial = false;
+    if (f_stat(CLOCKS_TRY, &fi) == FR_OK) {      // the last boot never took it back
+        f_unlink(CLOCKS_TRY);
+        return true;
+    }
+    if (clocks_file_is(CLOCKS_OK, sig)) return false;   // known good: no writes on a usual boot
+    s_clocks_trial = clocks_file_write(CLOCKS_TRY, sig);
+    return false;
+}
+
+void Config::clocksTrialEnd() {
+    if (!s_clocks_trial) return;
+    s_clocks_trial = false;
+    char sig[32];
+    clocks_sig(sig, sizeof sig);
+    clocks_file_write(CLOCKS_OK, sig);
+    f_unlink(CLOCKS_TRY);
+}

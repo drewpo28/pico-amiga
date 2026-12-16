@@ -15,6 +15,16 @@ void ui_init(amiga_row_t *framebuffer);
 
 // The settings main.c applies while booting (Config, from C).
 int  settings_cpu_mhz(void);
+// Safe boot: the four clock settings below read as 252 MHz, 1.60 V (a card-less boot's), flash and
+// PSRAM <= 66 MHz until the next boot, whatever the card says (main.c, after a
+// boot that never came up); the notice says so on the screen.
+void settings_safe_boot(bool on);
+bool settings_is_safe_boot(void);
+void ui_safe_boot_notice(void);
+// The card's note of clocks not booted with yet (Config::clocksTrialBegin / End):
+// begin before they are applied (true: they broke the last boot), end once up.
+bool settings_clocks_trial_begin(void);
+void settings_clocks_trial_end(void);
 bool settings_frame_skip(void);  // Video > Picture > Skip frames when late
 bool settings_warp(void);        // warp now: Options > Warp (Win+F2), or Warp while loading and a drive busy
 void settings_toggle_warp(void); // Win+F2
@@ -22,6 +32,22 @@ void settings_apply_chip_bus(void); // Machine > A1200 > Chip bus -> amiga_set_c
 int  settings_vreg_mv(void);            // core voltage, mV
 int  settings_flash_mhz(void);          // flash / PSRAM SCK limits (Options)
 int  settings_psram_mhz(void);
+// The QMI SCK (kHz) a limit gives at clk_sys `cpu_mhz`: MURR's rules, the whole
+// divider of platform/clocks.c (flash: up to 1/16 over the limit is let through)
+// and platform/psram.c (never past PSRAM_SCK_HW_MAX_MHZ, main.c's ceiling).
+#define PSRAM_SCK_HW_MAX_MHZ 135
+static inline unsigned flash_sck_khz(unsigned cpu_mhz, unsigned limit_mhz) {
+    unsigned d = (cpu_mhz * 16u + limit_mhz * 15u - 1u) / (limit_mhz * 16u);
+    if (d < 1u) d = 1u;
+    if (d == 1u && cpu_mhz >= 166u) d = 2u;
+    return cpu_mhz * 1000u / d;
+}
+static inline unsigned psram_sck_khz(unsigned cpu_mhz, unsigned limit_mhz) {
+    if (limit_mhz > PSRAM_SCK_HW_MAX_MHZ) limit_mhz = PSRAM_SCK_HW_MAX_MHZ;
+    unsigned d = (cpu_mhz + limit_mhz - 1u) / limit_mhz;
+    if (d == 1u && cpu_mhz > 100u) d = 2u;
+    return cpu_mhz * 1000u / d;
+}
 int  settings_audio_out(void);
 bool settings_dbg_uart(void);          // 0 auto, 1 PWM, 2 I2S
 bool settings_hdmi_capture(void);      // Video > Output > Capture card mode (PIO HDMI)

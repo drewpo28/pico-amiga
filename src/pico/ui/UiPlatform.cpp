@@ -46,16 +46,34 @@ extern "C" void ui_load_settings(void) { Config::load(); }
 
 extern "C" void ui_init(amiga_row_t *framebuffer) { nm::gfxSetFramebuffer(framebuffer); }
 
-extern "C" int settings_cpu_mhz(void)   { return Config::cpu_mhz; }
+// Safe boot (main.c, after a boot that failed): the clocks below instead of the
+// card's for this boot only.  Config keeps the card's values, so the menu shows
+// and edits them and nothing safe is ever saved.
+static bool s_safe_boot;
+extern "C" void settings_safe_boot(bool on) { s_safe_boot = on; }
+extern "C" bool settings_is_safe_boot(void) { return s_safe_boot; }
+extern "C" bool settings_clocks_trial_begin(void) { return Config::clocksTrialBegin(); }
+extern "C" void settings_clocks_trial_end(void) { Config::clocksTrialEnd(); }
+extern "C" void ui_safe_boot_notice(void) {
+    if (!s_safe_boot) return;
+    sleep_ms(500);                       // let the display lock on
+    nm::uiOsdMsg("The last boot failed.\n"
+                 "Running without the overclock:\n"
+                 "252 MHz, flash and PSRAM 63 MHz.\n"
+                 "Lower Options > Overclock (F12);\n"
+                 "a reboot applies the settings.", 2, 15000);
+}
+
+extern "C" int settings_cpu_mhz(void)   { return s_safe_boot ? 252 : Config::cpu_mhz; }
 extern "C" bool settings_frame_skip(void) { return Config::frame_skip; }
-extern "C" int settings_vreg_mv(void)   { return Config::vreg_mv; }
+extern "C" int settings_vreg_mv(void)   { return s_safe_boot ? 1600 : Config::vreg_mv; }
 // Audio > Output: 3 (HDMI only) means nothing on a VGA display - the DAC then.
 extern "C" int settings_audio_out(void) {
     return Config::audio_out == 3 && video_is_vga() ? 0 : Config::audio_out;
 }
 extern "C" bool settings_dbg_uart(void) { return Config::dbg_uart; }
-extern "C" int settings_flash_mhz(void) { return Config::max_flash_freq; }
-extern "C" int settings_psram_mhz(void) { return Config::max_psram_freq; }
+extern "C" int settings_flash_mhz(void) { return s_safe_boot ? 66 : Config::max_flash_freq; }
+extern "C" int settings_psram_mhz(void) { return s_safe_boot ? 66 : Config::max_psram_freq; }
 extern "C" bool settings_hdmi_capture(void) { return Config::hdmi_capture; }
 
 extern "C" int settings_video_mode(void) { return video_is_vga() ? Config::vga_vmode : Config::hdmi_vmode; }

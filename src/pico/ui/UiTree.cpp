@@ -74,17 +74,44 @@ static const Option opt_vreg[] = {
     { "1.35 V", 1350 }, { "1.40 V", 1400 }, { "1.50 V", 1500 }, { "1.60 V", 1600 },
     { "1.65 V", 1650 }, { "1.70 V", 1700 }, { "1.80 V", 1800 },
 };
-// Same steps as pico-speccy's Overclock menu. The QMI divides clk_sys by a whole
-// number, so the SCK is the fastest clk_sys / n at or below the limit (504 MHz:
-// 66 -> 63, 84 -> 84, 100 -> 100.8, 133/166 -> 126); PSRAM never goes past 135.
-static const Option opt_flash_freq[] = {
-    { "33 MHz", 33 }, { "66 MHz", 66 }, { "84 MHz", 84 },
-    { "100 MHz", 100 }, { "133 MHz", 133 }, { "166 MHz", 166 },
-};
-static const Option opt_psram_freq[] = {
-    { "66 MHz", 66 }, { "84 MHz", 84 }, { "100 MHz", 100 },
-    { "133 MHz", 133 }, { "166 MHz", 166 },
-};
+// The limits pico-speccy's Overclock menu offers, and what storage.nvs keeps
+// (Config::max_flash_freq / max_psram_freq). The QMI divides clk_sys by a whole
+// number, so a limit is not a clock: the rows show the SCK each one gives at the
+// CPU clock set (ui.h's flash_sck_khz / psram_sck_khz), and limits that give the
+// same SCK are one row, the stored one if it is among them, else the lowest (it
+// stays the lowest if the CPU clock goes up later).
+// No 166 for the flash: MURR lets a limit through by 1/16, which made it 168 MHz
+// at 504 (a lockup in the first flash fetch on the board); 133 is 126 or 135.
+static const uint16_t kFlashLimits[] = { 33, 66, 84, 100, 133 };
+static const uint16_t kPsramLimits[] = { 66, 84, 100, 133, 166 };
+static const Option* sckOptions(const uint16_t* lim, uint8_t nlim, bool psram, Option* out, char (*lbl)[12], uint8_t& cnt) {
+    // the staged values: a CPU clock picked a moment ago, not applied yet, counts
+    const unsigned cpu = (unsigned)Stage::get(SET_CPU_MHZ);
+    const unsigned stored = (unsigned)Stage::get(psram ? SET_PSRAM_FREQ : SET_FLASH_FREQ);
+    unsigned last = 0;
+    cnt = 0;
+    for (uint8_t i = 0; i < nlim; i++) {
+        const unsigned khz = psram ? psram_sck_khz(cpu, lim[i]) : flash_sck_khz(cpu, lim[i]);
+        if (cnt && khz == last) {
+            if (lim[i] == stored) out[cnt - 1].value = lim[i];
+            continue;
+        }
+        if (khz % 1000u >= 100u) snprintf(lbl[cnt], 12, "%u.%u MHz", khz / 1000u, khz % 1000u / 100u);
+        else                     snprintf(lbl[cnt], 12, "%u MHz", khz / 1000u);
+        out[cnt] = Option{ lbl[cnt], (int32_t)lim[i], nullptr };
+        last = khz;
+        cnt++;
+    }
+    return out;
+}
+static const Option* flashFreqOpts(uint8_t& cnt) {
+    static Option o[NM_COUNT(kFlashLimits)]; static char l[NM_COUNT(kFlashLimits)][12];
+    return sckOptions(kFlashLimits, NM_COUNT(kFlashLimits), false, o, l, cnt);
+}
+static const Option* psramFreqOpts(uint8_t& cnt) {
+    static Option o[NM_COUNT(kPsramLimits)]; static char l[NM_COUNT(kPsramLimits)][12];
+    return sckOptions(kPsramLimits, NM_COUNT(kPsramLimits), true, o, l, cnt);
+}
 static const Option opt_a600_chip[] = {
     { "1 MB (as it came)", 1, "1 MB" }, { "2 MB (A601 trapdoor)", 2, "2 MB" },
 };
@@ -713,7 +740,10 @@ static const char* sysInfoText() {
     // Puya flash (ZERO2): the QE fix's outcome, board.c (4 and 6 are failures).
     if (const uint8_t qe = board_flash_qe())
         add(" Flash QE       : %s\n", qe == 1 ? "was set" : qe == 4 ? "FIX FAILED" : qe == 6 ? "no raw access" : "set at boot");
-    add(" PSRAM          : %u MB, SCK <= %d MHz\n", (unsigned)(frank_psram_size() >> 20), settings_psram_mhz());
+    // The SCKs as the QMI's dividers give them now (not the Overclock limits).
+    const unsigned fk = (unsigned)board_qmi_sck_khz(0), pk = (unsigned)board_qmi_sck_khz(1);
+    add(" Flash SCK      : %u.%u MHz\n", fk / 1000, fk % 1000 / 100);
+    add(" PSRAM          : %u MB, SCK %u.%u MHz\n", (unsigned)(frank_psram_size() >> 20), pk / 1000, pk % 1000 / 100);
     add(" Machine        : %s, %s\n", machine_name(), machine_rom_name());
     if (Config::machine == MACHINE_A500) add(" Amiga RAM      : 512 KB chip + 512 KB slow (OCS)\n");
     else add(" Amiga RAM      : %u MB chip (%s)\n", (unsigned)(machine_chip_size() >> 20),
@@ -1078,8 +1108,8 @@ static const Node kVideo[] = {
 static const Node kOverclock[] = {
     NM_RADIO("CPU frequency",   SET_CPU_MHZ,    opt_cpu_mhz,    nullptr),
     NM_RADIO("Core voltage",    SET_VREG,       opt_vreg,       nullptr),
-    NM_RADIO("Flash frequency", SET_FLASH_FREQ, opt_flash_freq, nullptr),
-    NM_RADIO("PSRAM frequency", SET_PSRAM_FREQ, opt_psram_freq, nullptr),
+    NM_RADIO_D("Flash frequency", SET_FLASH_FREQ, flashFreqOpts, nullptr),
+    NM_RADIO_D("PSRAM frequency", SET_PSRAM_FREQ, psramFreqOpts, nullptr),
     NM_BOOL ("SD card high speed", SET_SD_HS,   nullptr),
 };
 

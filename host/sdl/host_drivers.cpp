@@ -52,6 +52,8 @@ extern "C" uint32_t board_flash_size(void) { return 0; }
 extern "C" uint8_t board_flash_qe(void) { return 0; }
 extern "C" char board_chip_package(void) { return '-'; }
 extern "C" uint32_t board_cpu_mhz(void) { return 0; }
+extern "C" bool board_last_boot_failed(void) { return getenv("PICO_AMIGA_SAFE_BOOT") != nullptr; }   // to see the notice
+extern "C" uint32_t board_qmi_sck_khz(unsigned) { return 0; }
 extern "C" int board_vreg_mv(void) { return 0; }
 extern "C" int board_temp_x10(void) { return 0; }
 extern "C" uint32_t board_free_heap(void) { return 0; }

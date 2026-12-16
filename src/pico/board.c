@@ -14,6 +14,7 @@
 #include "hardware/vreg.h"
 #include "hardware/structs/sysinfo.h"
 #include "hardware/structs/qmi.h"
+#include "hardware/structs/watchdog.h"
 #include "hardware/structs/pads_qspi.h"
 #include "hardware/sync.h"
 #include "hardware/regs/xip.h"
@@ -338,6 +339,20 @@ uint32_t board_flash_size(void) {
 
 char board_chip_package(void) { return (sysinfo_hw->package_sel & 1u) ? 'A' : 'B'; }
 uint32_t board_cpu_mhz(void) { return clock_get_hz(clk_sys) / 1000000u; }
+// The boot before this one never reached frank_boot_ok(): MURR's boot guard
+// (platform/recovery.c, run from its constructor) keeps BOOT_MAGIC | this boot in
+// progress 0x100 | the failed boots in a row in the watchdog's scratch[0], which
+// only a power cycle clears.
+bool board_last_boot_failed(void) {
+    const uint32_t tag = watchdog_hw->scratch[0];
+    return (tag & 0xFFFF0000u) == 0xF4A10000u && (tag & 0xFFu) != 0;
+}
+// The SCK the QMI drives now on chip select `cs` (0 flash, 1 PSRAM), kHz: clk_sys
+// over the window's CLKDIV as the register holds it (0 = 256).
+uint32_t board_qmi_sck_khz(unsigned cs) {
+    uint32_t d = (qmi_hw->m[cs & 1u].timing & QMI_M0_TIMING_CLKDIV_BITS) >> QMI_M0_TIMING_CLKDIV_LSB;
+    return clock_get_hz(clk_sys) / 1000u / (d ? d : 256u);
+}
 
 int board_vreg_mv(void) {
     static const uint16_t mv[] = { 550, 600, 650, 700, 750, 800, 850, 900, 950, 1000,

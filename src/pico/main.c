@@ -99,7 +99,7 @@ static unsigned vreg_for(int mv) {
 // `flash_mhz`, with the transition timing MURR knows (platform/clocks.c).
 // Returns the clock applied.
 static int clock_overclock(int mhz, int flash_mhz, int vreg_mv) {
-    if (flash_mhz < 33 || flash_mhz > 166) flash_mhz = 66;
+    if (flash_mhz < 33 || flash_mhz > 133) flash_mhz = 66;
     const bool ok = frank_clocks_apply((unsigned)mhz, vreg_for(vreg_mv), (unsigned)flash_mhz, -1);
     const uint32_t sys = clock_get_hz(clk_sys);
     // clk_peri (the UART, I2C and the SD card's SPI): the SDK leaves it at 150 MHz
@@ -115,7 +115,7 @@ static int clock_overclock(int mhz, int flash_mhz, int vreg_mv) {
 // Hard ceiling on the PSRAM SCK, whatever the menu says: 135 MHz is the highest
 // hw-proven clock (540 / 4); 168 MHz (504 / 3) failed on pico-speccy, and the SDK's
 // read delay for it (its boards' tuned rxdelay) is not applied to a run-time board.
-#define PSRAM_QMI_SCK_HW_MAX_MHZ 135
+#define PSRAM_QMI_SCK_HW_MAX_MHZ PSRAM_SCK_HW_MAX_MHZ   // ui/ui.h, with the rule
 
 // Core 1: the scanout, and Denise's rendering (amiga_render_async).  MURR's
 // LUT HDMI (the PIO boards) builds its lines here, between the renderer's steps
@@ -194,6 +194,16 @@ int main(void) {
     // default); an Off in the settings takes it back to 25 MHz here, and an On
     // is re-tested at the new clock by sdcard_reclock below.
     if (card) settings_apply_sd();
+    // An overclock the board does not hold hangs or crashes it before the menu
+    // can lower it (the flash has no fall-back: the code itself reads wrong), and
+    // the card would set it again on every boot.  So the boot after a failed one
+    // runs at safe clocks; the one after that tries the card's again.  Two signs
+    // of a failed boot: the card's note of clocks on trial (it survives any reset;
+    // seen on the board, flash at 168 MHz: a lockup in the first flash fetch, and
+    // the reset that followed had cleared the watchdog's scratch), and MURR's boot
+    // guard for clocks that had been good (a watchdog reboot keeps its count).
+    const bool trial_failed = card && settings_clocks_trial_begin();
+    if (trial_failed || board_last_boot_failed()) settings_safe_boot(true);
     BOOT_STEP("card %s; overclock to %d MHz, flash <= %d MHz, %d mV", card ? "ok" : "none",
               settings_cpu_mhz(), settings_flash_mhz(), settings_vreg_mv());
     const int mhz = clock_overclock(settings_cpu_mhz(), settings_flash_mhz(), settings_vreg_mv());
@@ -202,6 +212,7 @@ int main(void) {
     if (dbg_uart_start(settings_dbg_uart()))
         printf("\npico-amiga " PORT_VERSION ": %d MHz, flash <= %d MHz, card %s, flash QE %u\n",
                mhz, settings_flash_mhz(), card ? "ok" : "none", board_flash_qe());
+    if (settings_is_safe_boot()) printf("SAFE BOOT: the last boot failed, the card's overclock is not applied\n");
     // After the log is up: the high speed self-test at the new clock logs its
     // "[SD] high speed" lines (the mount's, at the boot clock, went nowhere).
     if (card) {
@@ -252,6 +263,7 @@ int main(void) {
     // one allows and have nowhere to feed it.
     frank_boot_ok();
     frank_watchdog_stop();
+    if (card) settings_clocks_trial_end();   // these clocks boot: no note for them next time
     printf("psram %u KB (SCK <= %d MHz), video %s\n", (unsigned)(psram / KB), psram_mhz,
            video_is_vga() ? "VGA" : "HDMI");
     if (psram < 2 * MB) {
@@ -314,6 +326,7 @@ int main(void) {
     printf("%s (%u KB chip, %u KB fast), kickstart %s, audio %s\n", machine_name(), (unsigned)(machine_chip_size() / KB),
            (unsigned)(machine_fast_size() / KB), machine_rom_name(), audio_out_name());
     if (card) ui_video_mode_confirm();
+    ui_safe_boot_notice();
 
     // A frame starts when the scanout is 70% into its picture.  There is one
     // framebuffer: Denise (core 1) paints row r while the scanout reads it, and

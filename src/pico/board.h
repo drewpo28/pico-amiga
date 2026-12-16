@@ -39,6 +39,8 @@ uint8_t  board_flash_qe(void);            // Puya QE fix: 0 n/a, 1 was set, 2/3/
 uint32_t board_flash_size(void);          // bytes, from the ID; 0 = unknown
 char     board_chip_package(void);        // 'A' (QFN60) or 'B' (QFN80)
 uint32_t board_cpu_mhz(void);
+bool     board_last_boot_failed(void);     // a hang or a crash before frank_boot_ok(), last boot
+uint32_t board_qmi_sck_khz(unsigned cs);   // the real SCK from the QMI: 0 flash, 1 PSRAM
 int      board_vreg_mv(void);             // core voltage, mV
 int      board_temp_x10(void);            // the chip's sensor (uncalibrated), 0.1 C
 uint32_t board_free_heap(void);           // malloc's free blocks + the heap not yet taken, bytes

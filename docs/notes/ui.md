@@ -27,6 +27,20 @@
   reboot), `app/Config.*` (settings in pico-speccy's storage.nvs format, at
   /.config/pico-amiga/<board tag>/storage.nvs). Check menu changes on the PC host:
   `PICO_AMIGA_KEYS=150:F12,200:Down,...` presses keys at output frames.
+- Options > Overclock: Flash / PSRAM frequency store a limit (flash 33..133: 166 was
+  168 MHz at 504; PSRAM 66..166, capped at 135); the rows show the SCK it gives at
+  the CPU clock picked in the menu, applied or not (Stage::get; clk_sys / a whole divider,
+  `flash_sck_khz` / `psram_sck_khz` in ui.h = MURR's rules), limits with the same
+  SCK are one row. System info shows the SCKs read from the QMI. The flash has no
+  fall-back (the code itself misreads: at 504 MHz / 168 MHz a lockup in the
+  first flash fetch, seen over SWD 2026-12-16), so the boot after one that never
+  reached `frank_boot_ok()` is a safe boot. Two signs: the card's note of clocks
+  not booted with yet (`Config::clocksTrialBegin/End`: clocks_try.nvs before they
+  are applied, clocks_ok.nvs once up; no writes for a known set), which survives
+  any reset, and MURR's boot-guard count (`board_last_boot_failed`; a reset
+  clears it). Safe: 252 MHz,
+  1.60 V, flash and PSRAM <= 66 MHz through the `settings_*` getters, Config and
+  the card untouched, a notice on the screen (host: `PICO_AMIGA_SAFE_BOOT=1`).
 
 ## Scanlines, the audio output stage, warp
 

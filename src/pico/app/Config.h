@@ -26,7 +26,7 @@ public:
     static uint16_t cpu_mhz;        // 252 / 378 / 504 / 540 (540: vreg_mv forced to 1800)
     static uint16_t vreg_mv;        // Options > Overclock > Core voltage, mV (storage.nvs
                                     //   vreq_voltage "1_60", pico-speccy's key and format)
-    static uint16_t max_flash_freq; // flash SCK limit, MHz (default 66)
+    static uint16_t max_flash_freq; // flash SCK limit, MHz (default 66, at most 133)
     static uint16_t max_psram_freq; // PSRAM SCK limit, MHz (default 166; 135 is the cap)
     static uint8_t  audio_out;      // 0 auto (I2S or PWM), 1 PWM, 2 I2S, 3 HDMI only (audio_out.c)
     static bool     dbg_uart;       // Debug > UART log (dbg_uart.c)
@@ -84,6 +84,14 @@ public:
     static void savePendingVideoMode();
     static bool loadPendingVideoMode(uint8_t& hdmi_vm, uint8_t& vga_vm);
     static void clearPendingVideoMode();
+    // The clocks on trial (Options > Overclock): a set the board has not booted
+    // with yet is noted in clocks_try.nvs before it is applied and moved to
+    // clocks_ok.nvs once the boot is up.  A boot that finds the note is the one
+    // after a boot those clocks broke, whatever reset or power cycle came between
+    // (the watchdog's scratch does not survive them): Begin returns true, for a
+    // safe boot, and drops the note, so the boot after that tries again.
+    static bool clocksTrialBegin();
+    static void clocksTrialEnd();
     static bool loaded;             // storage.nvs was read (or written) this session
 };
 

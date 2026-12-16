@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "UiStage.h"
+#include "ui.h"
 #include "amiga.h"
 #include "machine.h"
 #include "app/Config.h"
@@ -440,12 +441,20 @@ static int describeOther(uint16_t setting, int32_t v, DescLine* out, int max) {
         }
         break;
     case SET_FLASH_FREQ:
-    case SET_PSRAM_FREQ:
+    case SET_PSRAM_FREQ: {
+        // The row is the SCK at the CPU clock set; what is kept is the limit it
+        // came from (UiTree.cpp's sckOptions), and another CPU clock divides anew.
+        char at[24], lim[20];
+        snprintf(at, sizeof at, "At %u MHz CPU", (unsigned)Stage::get(SET_CPU_MHZ));
+        n = rule(out, n, max, at);
+        snprintf(lim, sizeof lim, "<= %d MHz", (int)v);
+        n = sub(out, n, max, "Kept as a limit", lim, DESC_PLAIN);
         n = rule(out, n, max, "Lower it if the board");
         n = rule(out, n, max, "hangs or games crash");
         if (setting == SET_PSRAM_FREQ) n = rule(out, n, max, "(PSRAM: the Amiga RAM)");
         n = sub(out, n, max, "Applies", "after a reboot", DESC_PLAIN);
         break;
+    }
     case SET_CURSOR_JOY:
         if (v) {
             n = rule(out, n, max, "Arrows move joystick 2,");
