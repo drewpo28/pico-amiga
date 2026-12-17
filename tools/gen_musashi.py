@@ -149,10 +149,24 @@ def main():
     if missing:
         sys.exit("musashi_hot_020.txt names unknown handlers: " + " ".join(missing))
     hotset, hot2 = set(hot), set(hot020)
+    # A board short of SRAM (M68KI_HOT_SMALL) leaves these of each list in flash:
+    # tools/musashi_hot_small.txt, musashi_hot_small_020.txt.  The suffix says
+    # which set drops the handler (m68kconf.h): _S its only one or both, _S0 the
+    # 68000's, _S2 the 68EC020's.
+    def small(fn, of):
+        names = [l.strip() for l in open(os.path.join(ROOT, "tools", fn))
+                 if l.strip() and not l.startswith("#")]
+        missing = [name for name in names if name not in of]
+        if missing:
+            sys.exit("%s names handlers its hot list does not have: %s" % (fn, " ".join(missing)))
+        return set(names)
+    small0, small2 = small("musashi_hot_small.txt", hotset), small("musashi_hot_small_020.txt", hot2)
     def mark(name):
-        if name in hotset and name in hot2: return "M68KI_HOT2 "
-        if name in hotset: return "M68KI_HOT "
-        if name in hot2: return "M68KI_HOT_020 "
+        s0, s2 = name in small0, name in small2
+        if name in hotset and name in hot2:
+            return "M68KI_HOT2%s " % ("_S" if s0 and s2 else "_S0" if s0 else "_S2" if s2 else "")
+        if name in hotset: return "M68KI_HOT%s " % ("_S" if s0 else "")
+        if name in hot2: return "M68KI_HOT_020%s " % ("_S" if s2 else "")
         return ""
     text = re.sub(r"^static void (m68k_op_\w+)\(void\)$",
                   lambda m: "%sstatic void %s(void)" % (mark(m.group(1)), m.group(1)),

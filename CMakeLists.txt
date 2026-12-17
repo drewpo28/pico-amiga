@@ -88,6 +88,11 @@ target_compile_definitions(amiga_core PRIVATE
 # script leaves empty there (core 1's stack is in SCRATCH_Y, core 0's at the top of
 # main RAM): 4 KB more heap, PICO_DV's 8.9 -> 13 KB (its Snapshots menu panicked
 # "Out of memory" at 8.9). HSTX keeps 1.9 KB of its scanout in SCRATCH_X.
+# ZERO2 with its PIO-USB host (13 KB of SRAM): the coldest 8 KB of Musashi's hot
+# handlers stay in flash (tools/musashi_hot_small*.txt, m68kconf.h).
+if(CARRIER STREQUAL "ZERO2" AND ZERO2_PIO_USB)
+    target_compile_definitions(amiga_core PRIVATE M68KI_HOT_SMALL=1)
+endif()
 if(VIDEO STREQUAL "PIO")
     target_compile_definitions(amiga_core PRIVATE
         "AMIGA_SCRATCH_X=__attribute__((section(\".scratch_x.amiga\")))")
@@ -149,7 +154,7 @@ target_compile_definitions(pico-amiga PRIVATE FRANK_INPUT_NO_MOUSE=1
 # PCM5122 board probed before PS/2 takes its pins (ZERO2: the keyboard then moves).
 # I2S on pio2, beside nothing; on MURM2_WS pio2 is the NES pad's at GPIO 16-47
 # and the DAC is on 9-11: pio1 there.
-if(NESPAD_PIO_NUM EQUAL 2)
+if(NESPAD_PIO_NUM EQUAL 2 OR FRANK_USB_HOST STREQUAL "both")   # ZERO2: pio2 is PIO-USB's
     set(I2S_PIO_NUM 1)
 else()
     set(I2S_PIO_NUM 2)

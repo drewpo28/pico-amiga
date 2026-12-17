@@ -54,7 +54,17 @@ endif()
 # the PSRAM speed and the core voltage are the card's settings: the SDK's boot does
 # nothing board-specific (FRANK_RUNTIME_BOARD), main.c applies them.
 set(FRANK_CONSOLE none CACHE STRING "MURR console (none: dbg_uart.c is the log)")
-set(FRANK_USB_HOST native CACHE STRING "MURR USB host (the native port)" FORCE)
+# ZERO2: both USB-C sockets are hosts (MURR's "both": the native port and
+# Pico-PIO-USB on GPIO28/29).  PIO-USB takes a whole PIO: pio2, with the I2S
+# moved to pio1 beside PS/2 and the NES pads (12 + 7 + 8 of 32 instructions,
+# 3 state machines) - the board file's pio1 would cost the PS/2 keyboard.
+option(ZERO2_PIO_USB "ZERO2: the PIO-USB socket as a second USB host" ON)
+if(CARRIER STREQUAL "ZERO2" AND ZERO2_PIO_USB)
+    set(FRANK_USB_HOST both CACHE STRING "MURR USB host (native and PIO-USB)" FORCE)
+    set(FRANK_PIO_PIO_USB 2)
+else()
+    set(FRANK_USB_HOST native CACHE STRING "MURR USB host (the native port)" FORCE)
+endif()
 set(FRANK_RUNTIME_BOARD ON CACHE BOOL "MURR: the clock and PSRAM speed come from the settings")
 set(MURR_SUBMODULE ${CMAKE_CURRENT_LIST_DIR}/../external/murr)
 if(NOT EXISTS ${MURR_SUBMODULE}/cmake/board.cmake)

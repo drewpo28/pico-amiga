@@ -317,6 +317,23 @@ void amiga_cpu_reset_instr(void);
 #else
 #define M68KI_HOT2
 #endif
+/* PICO-AMIGA: a board short of SRAM (M68KI_HOT_SMALL: ZERO2 with PIO-USB)
+ * leaves the lists' coldest handlers in flash - tools/musashi_hot_small.txt and
+ * musashi_hot_small_020.txt, marked by tools/gen_musashi.py: _S dropped from the
+ * handler's only set or from both, _S0 from the 68000's, _S2 from the 68EC020's. */
+#ifdef M68KI_HOT_SMALL
+#define M68KI_HOT_S
+#define M68KI_HOT_020_S
+#define M68KI_HOT2_S
+#define M68KI_HOT2_S0 M68KI_HOT_020
+#define M68KI_HOT2_S2 M68KI_HOT
+#else
+#define M68KI_HOT_S     M68KI_HOT
+#define M68KI_HOT_020_S M68KI_HOT_020
+#define M68KI_HOT2_S    M68KI_HOT2
+#define M68KI_HOT2_S0   M68KI_HOT2
+#define M68KI_HOT2_S2   M68KI_HOT2
+#endif
 
 #endif /* M68K_COMPILE_FOR_MAME */
 

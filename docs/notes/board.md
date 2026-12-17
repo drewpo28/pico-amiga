@@ -201,6 +201,41 @@ Heap on PICO_DV: 19 -> 50 KB.  (Before 2026-12-11 the fragments were pico-sdk
 2.3 `.incl` overrides, which ninja did not track: a change needed the ELF
 deleted.  MURR's `frank_linker_fragments()` adds them as link dependencies.)
 
+**ZERO2's second USB host (2026-12-17, `ZERO2_PIO_USB`, on by default; a hub
+with a receiver on it watched through OpenOCD):** MURR's `FRANK_USB_HOST=both`,
+Pico-PIO-USB on GPIO28/29.  It takes a whole PIO: pio2, with the I2S moved to
+pio1 beside PS/2 and the NES pads (27 of 32 instructions) - the board file's
+pio1 would drop PS/2.  All of it runs from SRAM: 22.6 KB as it came, 13 KB with
+its packet encoder and start-up built for size (the file's `-O3` pragma made
+the encoder 5.6 KB) and the 160-byte encoded packet shared by the pending
+transmits (`PIO_USB_TX_BUF_CNT=4`) instead of one in each of the 20 endpoints.
+Building the rest for size gives 1.5 KB and is not an option: at `-Os` the
+pico-sdk's inline PIO helpers become flash functions, `connection_check` and
+`configure_fullspeed_host` run before every SOF, and a hub drops the port.
+Paid for on ZERO2 only, by Musashi's SRAM window: 18.4 -> 10.1 KB, the coldest
+handlers of each hot list left in flash (`M68KI_HOT_SMALL`,
+tools/musashi_hot_small*.txt: the 68000's set then keeps 76-99.9% of a
+workload's instructions in SRAM instead of 94.7-100%, the 68EC020's 83-98%
+instead of 90-99.7% - Roots the least; not timed on the board).  Heap 10.1 KB
+(check-release WARN), 5 KB of it used after boot.  The histograms behind it
+showed the 68000's hot list, made from five workloads, covering 54-90% of ten
+others: it was redone over 22 at the same size the same day (every board).
+Three LUT pages instead of four were tried
+and dropped (5.8 KB).  FatFs without a buffer
+per FIL (`FF_FS_TINY=1`) gave every board 4.4 KB the same day.  PIO-USB needs
+clk_sys a multiple of 12 MHz.  A device behind a hub needed four things in MURR:
+the host's ACK two bit times after the device's EOP, as USB 2.0 7.1.18 asks (it
+started in the EOP's J bit: a hub did not pass it on, the device NAKed the
+status stage for good - 10 boots of 12 had a control transfer hung there, one
+ended with no keyboard; 18 of 18 clean after); the no-response watchdog counts
+only the root port's own device; the frame runs from a TIMER1 alarm of its own,
+the handler in SRAM, waiting for the timer's tick (the SDK's alarm pool is flash
+code behind a busy XIP cache: the SOF moved and the hub disabled the port,
+status 0x0101 / C_PORT_ENABLE); and the hub driver enumerates a device again
+when the hub has taken its port down.  A string request that never completes no
+longer fails the enumeration.  Halting a core from the debugger stops the SOFs:
+count boots with `reset run`, not with halts.
+
 **The platform is MURR's (2026-12-11, `frank_firmware()`; bench-verified on m2p2
 the same day):** its boot
 constructor runs the boot guard (3 failed boots in a row enter BOOTSEL, a 16 s
