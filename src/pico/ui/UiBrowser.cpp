@@ -76,7 +76,7 @@ static string lcExt(const string& name) {
 
 // Delete a folder and everything under it.
 static void deleteDirRecursive(const string& path) {
-    DIR d;
+    FFDIR d;
     FILINFO fi;
     if (f_opendir(&d, path.c_str()) == FR_OK) {
         while (f_readdir(&d, &fi) == FR_OK && fi.fname[0]) {
@@ -549,19 +549,16 @@ static void status(const char* msg, int percent) {
 
 static bool abortKey() {
     uiKeyAvailable();                     // runs the input devices
-    return uiKeyboard()->isVKDown(fabgl::VK_F1);
+    return vk::frank_vk_down(vk::VK_F1);
 }
 
 static bool indexCurrent() {
-    Debug::log("UiBrowser: index '%s'\n", s_dir.c_str());
     s_idx.init(s_dir);
-    Debug::log("UiBrowser: idx open=%d cached=%u\n", (int)s_idx.is_open(), (unsigned)s_idx.size());
     s_ndirs = 0; s_nfiles = 0;
 
-    DIR d;
+    FFDIR d;
     FILINFO fi;
     if (f_opendir(&d, s_dir.c_str()) != FR_OK) {
-        Debug::log("UiBrowser: f_opendir failed\n");
         return false;
     }
 
@@ -579,13 +576,8 @@ static bool indexCurrent() {
         else                     { s_nfiles++; crc += sf_name_crc(fname); }
     }
     f_closedir(&d);
-    if (frd != FR_OK)
-        Debug::log("UiBrowser: f_readdir('%s') err=%d\n", s_dir.c_str(), frd);
-    Debug::log("UiBrowser: counted %u dirs %u files\n", s_ndirs, s_nfiles);
 
     const size_t idx_crc = s_idx.crc();
-    Debug::log("UiBrowser: crc live=%u idx=%u -> %s\n", (unsigned)crc, (unsigned)idx_crc,
-               idx_crc != crc ? "REBUILD" : "cached");
     if (idx_crc != crc) {                        // rebuild
         s_idx.unlink();
         if (withUp) s_idx.push(string(2, DIR_MARKER) + "..");
@@ -601,13 +593,10 @@ static bool indexCurrent() {
                 status("Indexing...", (int)(done * 90u / expect));
         }
         f_closedir(&d);
-        Debug::log("UiBrowser: pushed %u records, sorting\n", (unsigned)s_idx.size());
         status("Sorting...", 95);
         s_idx.sort();
-        Debug::log("UiBrowser: sort done\n");
     }
     s_total = (int)s_idx.size();
-    Debug::log("UiBrowser: total=%d\n", s_total);
     return true;
 }
 
@@ -915,8 +904,8 @@ static void viewTextFile(const string& path, const string& name) {
     }
 
     // The Enter that opened this must not close it.
-    { fabgl::VirtualKeyItem d; while (uiKeyAvailable()) uiReadKey(&d); }
-    fabgl::VirtualKeyItem k;
+    { vk::VirtualKeyItem d; while (uiKeyAvailable()) uiReadKey(&d); }
+    vk::VirtualKeyItem k;
     while (1) {
         if (!uiKeyAvailable()) {
             uiSleepMs(5);
@@ -925,18 +914,18 @@ static void viewTextFile(const string& path, const string& name) {
         if (!uiReadKey(&k) || !k.down) continue;
         int nt = top, nh = hoff;
         switch (k.vk) {
-            case fabgl::VK_MENU_UP:    nt = top - 1; break;
-            case fabgl::VK_MENU_DOWN:  nt = top + 1; break;
-            case fabgl::VK_PAGEUP:     nt = top - rows; break;
-            case fabgl::VK_PAGEDOWN:   nt = top + rows; break;
-            case fabgl::VK_MENU_HOME:
-            case fabgl::VK_HOME:       nt = 0; nh = 0; break;
-            case fabgl::VK_END:        nt = maxTop; break;
+            case vk::VK_MENU_UP:    nt = top - 1; break;
+            case vk::VK_MENU_DOWN:  nt = top + 1; break;
+            case vk::VK_PAGEUP:     nt = top - rows; break;
+            case vk::VK_PAGEDOWN:   nt = top + rows; break;
+            case vk::VK_MENU_HOME:
+            case vk::VK_HOME:       nt = 0; nh = 0; break;
+            case vk::VK_END:        nt = maxTop; break;
             // Left is "back" everywhere else in this UI; here both arrows pan,
             // which is why the footer names Esc as the only way out.
-            case fabgl::VK_MENU_LEFT:  nh = hoff - VIEW_HSTEP; break;
-            case fabgl::VK_MENU_RIGHT: nh = hoff + VIEW_HSTEP; break;
-            case fabgl::VK_ESCAPE: case fabgl::VK_F1: case fabgl::VK_MENU_ENTER:
+            case vk::VK_MENU_LEFT:  nh = hoff - VIEW_HSTEP; break;
+            case vk::VK_MENU_RIGHT: nh = hoff + VIEW_HSTEP; break;
+            case vk::VK_ESCAPE: case vk::VK_F1: case vk::VK_MENU_ENTER:
                 OSD::clickNoPause();
                 f_close(f);
                 free(off);
@@ -981,11 +970,9 @@ static string runLoop() {
     };
 
     while (1) {                                       // per directory
-        DIR probe;
+        FFDIR probe;
         if (f_opendir(&probe, s_dir.c_str()) != FR_OK) {
             const string back = s_root.empty() ? string("/") : s_root;
-            Debug::log("UiBrowser: cannot open '%s', falling back to %s\n",
-                       s_dir.c_str(), back.c_str());
             s_dir = back;
             s_sel = s_top = 0;
             if (f_opendir(&probe, s_dir.c_str()) != FR_OK) return leave("");
@@ -999,9 +986,8 @@ static string runLoop() {
         clampView();
         mqReset();
         drawAll();
-        Debug::log("UiBrowser: ready vis=%d sel=%d top=%d\n", s_visTotal, s_sel, s_top);
 
-        fabgl::VirtualKeyItem k;
+        vk::VirtualKeyItem k;
         while (1) {                                   // keys
             if (!uiKeyAvailable()) {
                 uiIdle();
@@ -1020,33 +1006,31 @@ static string runLoop() {
 
             // Movement keys are too chatty; everything else is worth a watermark.
             switch (k.vk) {
-                case fabgl::VK_MENU_UP: case fabgl::VK_MENU_DOWN:
-                case fabgl::VK_PAGEUP:  case fabgl::VK_PAGEDOWN:
-                case fabgl::VK_MENU_HOME: case fabgl::VK_HOME: case fabgl::VK_END:
+                case vk::VK_MENU_UP: case vk::VK_MENU_DOWN:
+                case vk::VK_PAGEUP:  case vk::VK_PAGEDOWN:
+                case vk::VK_MENU_HOME: case vk::VK_HOME: case vk::VK_END:
                     break;
                 default:
-                    Debug::log("UiBrowser: key vk=%d sp=%08x\n", (int)k.vk, debug_sp());
                     break;
             }
 
             switch (k.vk) {
-                case fabgl::VK_MENU_UP:    moveSel(-1); OSD::clickNoPause(); continue;
-                case fabgl::VK_MENU_DOWN:  moveSel(+1); OSD::clickNoPause(); continue;
-                case fabgl::VK_PAGEUP:     moveSel(-L.rows); OSD::clickNoPause(); continue;
-                case fabgl::VK_PAGEDOWN:   moveSel(+L.rows); OSD::clickNoPause(); continue;
-                case fabgl::VK_MENU_HOME:
-                case fabgl::VK_HOME:       moveSel(-s_visTotal); OSD::clickNoPause(); continue;
-                case fabgl::VK_END:        moveSel(+s_visTotal); OSD::clickNoPause(); continue;
+                case vk::VK_MENU_UP:    moveSel(-1); OSD::clickNoPause(); continue;
+                case vk::VK_MENU_DOWN:  moveSel(+1); OSD::clickNoPause(); continue;
+                case vk::VK_PAGEUP:     moveSel(-L.rows); OSD::clickNoPause(); continue;
+                case vk::VK_PAGEDOWN:   moveSel(+L.rows); OSD::clickNoPause(); continue;
+                case vk::VK_MENU_HOME:
+                case vk::VK_HOME:       moveSel(-s_visTotal); OSD::clickNoPause(); continue;
+                case vk::VK_END:        moveSel(+s_visTotal); OSD::clickNoPause(); continue;
                 default: break;
             }
 
             // ── going up: Left, Backspace, or Enter/Right on ".." ──────────────
             const bool wantUp =
-                (k.vk == fabgl::VK_MENU_LEFT) ||
-                (k.vk == fabgl::VK_MENU_BS && !s_search) ||
-                ((k.vk == fabgl::VK_MENU_ENTER || k.vk == fabgl::VK_MENU_RIGHT) && onUp);
+                (k.vk == vk::VK_MENU_LEFT) ||
+                (k.vk == vk::VK_MENU_BS && !s_search) ||
+                ((k.vk == vk::VK_MENU_ENTER || k.vk == vk::VK_MENU_RIGHT) && onUp);
             if (wantUp) {
-                Debug::log("UiBrowser: UP from '%s' (stack=%d)\n", s_dir.c_str(), s_stack_top);
                 OSD::clickNoPause();
                 // The ceiling is the session root when one was given, the volume
                 // root otherwise.
@@ -1062,22 +1046,20 @@ static string runLoop() {
                 }
                 if (s_stack_top > 0) { s_top = s_stack[--s_stack_top].top; s_sel = s_stack[s_stack_top].sel; }
                 else { s_top = s_sel = 0; }
-                Debug::log("UiBrowser: UP -> '%s' top=%d sel=%d\n", s_dir.c_str(), s_top, s_sel);
                 break;                                // rescan the parent
             }
 
             // ── enter: descend or pick ─────────────────────────────────────────
-            if (k.vk == fabgl::VK_MENU_ENTER || k.vk == fabgl::VK_MENU_RIGHT) {
+            if (k.vk == vk::VK_MENU_ENTER || k.vk == vk::VK_MENU_RIGHT) {
                 if (!s_visTotal) continue;
                 OSD::clickNoPause();
                 if (onDir && !onUp) {
                     if (s_stack_top < POS_STACK_MAX) s_stack[s_stack_top++] = { s_top, s_sel };
                     s_dir += name + "/";
                     s_sel = s_top = 0;
-                    Debug::log("UiBrowser: ENTER -> '%s'\n", s_dir.c_str());
                     break;                            // rescan the child
                 }
-                if (k.vk == fabgl::VK_MENU_RIGHT) continue;   // Right only navigates
+                if (k.vk == vk::VK_MENU_RIGHT) continue;   // Right only navigates
                 if (!pickMode()) {
                     // Nothing in the config tree is runnable, so Enter reads the
                     // file instead when it is one we can render as text.
@@ -1091,7 +1073,7 @@ static string runLoop() {
             }
 
             // ── search mode ────────────────────────────────────────────────────
-            if (k.vk == fabgl::VK_F3) {
+            if (k.vk == vk::VK_F3) {
                 s_search = !s_search;
                 if (!s_search && !s_query.empty()) {
                     s_query.clear();
@@ -1103,7 +1085,7 @@ static string runLoop() {
                 OSD::clickNoPause();
                 continue;
             }
-            if (s_search && k.vk == fabgl::VK_MENU_BS) {
+            if (s_search && k.vk == vk::VK_MENU_BS) {
                 if (!s_query.empty()) {
                     s_query.pop_back();
                     recountVisible();
@@ -1123,7 +1105,7 @@ static string runLoop() {
             // its usual "close" meaning.
             // PICO-AMIGA: a snapshot: what it ran on (Snap::describe), here and in
             // Snapshots > Load from file.
-            if ((all || s_ftype == BROWSE_SNAP) && k.vk == fabgl::VK_F1 && !onDir && s_visTotal &&
+            if ((all || s_ftype == BROWSE_SNAP) && k.vk == vk::VK_F1 && !onDir && s_visTotal &&
                     lcExt(name) == "pas") {
                 OSD::clickNoPause();
                 char* info = (char*)malloc(1024);
@@ -1135,7 +1117,7 @@ static string runLoop() {
                 drawAll();
                 continue;
             }
-            if (all && k.vk == fabgl::VK_F1 && !onDir && s_visTotal) {
+            if (all && k.vk == vk::VK_F1 && !onDir && s_visTotal) {
                 OSD::clickNoPause();
                 // PICO-AMIGA: a disk image: its volume, files and startup-sequence.
                 if (lcExt(name) == "adf" || lcExt(name) == "dms") {
@@ -1158,15 +1140,14 @@ static string runLoop() {
                 }
                 continue;
             }
-            if (!all && k.vk == fabgl::VK_F1) return leave("");
+            if (!all && k.vk == vk::VK_F1) return leave("");
             // PICO-AMIGA: F5 on a disk image = the drive picker (runOpenFile).
-            if (all && k.vk == fabgl::VK_F5 && !onDir && s_visTotal &&
+            if (all && k.vk == vk::VK_F5 && !onDir && s_visTotal &&
                     (lcExt(name) == "adf" || lcExt(name) == "dms"))
                 return leave("P" + name);
-            if (k.vk == fabgl::VK_ESCAPE) return leave("");
+            if (k.vk == vk::VK_ESCAPE) return leave("");
 
-            if (mng && k.vk == fabgl::VK_F6 && !onUp && s_visTotal) {   // rename
-                Debug::log("UiBrowser: F6 rename '%s' sp=%08x\n", name.c_str(), debug_sp());
+            if (mng && k.vk == vk::VK_F6 && !onUp && s_visTotal) {   // rename
                 OSD::clickNoPause();
                 string nn = name;
                 if (footerAsk("Rename:", nn) && nn != name) {
@@ -1176,7 +1157,7 @@ static string runLoop() {
                 }
                 continue;
             }
-            if (mng && k.vk == fabgl::VK_F7) {                          // mkdir
+            if (mng && k.vk == vk::VK_F7) {                          // mkdir
                 OSD::clickNoPause();
                 string nn;
                 if (footerAsk("New dir:", nn)) {
@@ -1186,7 +1167,7 @@ static string runLoop() {
                 }
                 continue;
             }
-            if (mng && (k.vk == fabgl::VK_F8 || k.vk == fabgl::VK_DELETE)
+            if (mng && (k.vk == vk::VK_F8 || k.vk == vk::VK_DELETE)
                     && !onUp && s_visTotal) {                           // delete
                 OSD::clickNoPause();
                 char q[80];
@@ -1209,7 +1190,7 @@ static string runLoop() {
             }
                         // PICO-AMIGA: F9 = a new blank ADF here (pico-speccy's New TRD), named
             // after its volume.
-            if (all && k.vk == fabgl::VK_F9) {
+            if (all && k.vk == vk::VK_F9) {
                 OSD::clickNoPause();
                 string nn;
                 if (footerAsk("New ADF:", nn)) {
@@ -1228,10 +1209,10 @@ static string runLoop() {
             }
 
             // ── typing: search input or first-letter jump ──────────────────────
-            if (k.ASCII >= 32 && k.ASCII < 127) {
+            if (k.ascii >= 32 && k.ascii < 127) {
                 if (s_search) {
                     if (s_query.size() < 24) {
-                        s_query += (char)toupper(k.ASCII);
+                        s_query += (char)toupper(k.ascii);
                         recountVisible();
                         s_sel = s_top = 0;
                         drawList(); drawInfo(); drawHeader(); drawFooter();
@@ -1239,8 +1220,8 @@ static string runLoop() {
                     }
                     continue;
                 }
-                if (isalnum((uint8_t)k.ASCII) && s_visTotal) {
-                    const char want = (char)toupper(k.ASCII);
+                if (isalnum((uint8_t)k.ascii) && s_visTotal) {
+                    const char want = (char)toupper(k.ascii);
                     char curFirst = 0;
                     { const string cn = onUp ? "" : plainName(rec);
                       if (!cn.empty()) curFirst = (char)toupper((uint8_t)cn[0]); }
@@ -1291,8 +1272,6 @@ string browseFile(string& fdir, const string& title, uint8_t ftype, const char* 
 
     const string ret = runLoop();
     fdir = s_dir;                         // navigation is part of the contract
-    Debug::log("UiBrowser: close ret='%.1s%s' dir='%s'\n",
-               ret.c_str(), ret.size() > 1 ? "..." : "", s_dir.c_str());
 
     s_root.clear();                       // never leaks into the next browse
     gfxEnd();

@@ -27,6 +27,12 @@
 
 ## Chipset findings
 
+- **A read of a write-only custom register returns the last word written** to any
+  register (custom.c `bus_last`, the copper's writes included; the read writes
+  nothing). It was 0: Dr Mario (CD32) keeps a table index at `$FA(A0)` while A0 is
+  still `$DFF000`, so its first random pick never moved on and, with the wrong
+  VHPOSR as the seed (7 of 16), looped under a black screen. The seed is timing:
+  the bench never met a bad one, the board did.
 - **Fetch units are 8 cc in BOTH resolutions** (hires = two words per plane per
   unit), and the unit starting at or after DDFSTOP is the last one. AROS uses
   hires DDF $3C/$D0 for a 640-px screen; a "units = (stop-start)/4 + 2" hires

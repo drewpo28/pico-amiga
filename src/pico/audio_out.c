@@ -1,160 +1,99 @@
-// Audio output: the core's Paula ring to PWM, I2S or a PCM5122 DAC board.
+// Audio output: the core's Paula ring to MURR's sound (frank/audio.h): PWM, an
+// I2S DAC, the PCM5122 board (ZERO2) or HDMI, one of them, picked at boot
+// (Audio > Output, applied after a reboot).
 //
-// The output and its choice follow pico-speccy's pwm_audio.cpp (init_sound and
-// the sample-clock ISR); the drivers are its drivers/audio (I2S on PIO, PCM5122
-// over I2C):
-//   - ZERO2 with the PCM5122 board fitted (probed once at boot over I2C, before
-//     the PS/2 keyboard takes the same pins): I2S on the board's pins
-//   - an I2S DAC on I2S_DATA/BCK/LCK, detected with board_test_pins(): I2S
-//   - otherwise 8-bit PWM with first-order error feedback on PWM_PIN0 (right)
-//     and PWM_PIN1 (left), an RC filter on the pins as on every Murmulator
-// or none of them (Audio > Output = HDMI): the tick then feeds the HDMI data
-// islands only (hdmi_audio.c, which takes the same stream from every tick).
-//
-// The sample clock is a hardware alarm with a RAM-resident ISR (an SDK repeating
-// timer runs its alarm pool from flash on every tick) at AMIGA_AUDIO_RATE, with a
-// fractional period.  The emulator fills the ring in bursts paced by the HDMI
-// frame (50.06 Hz, a hair faster than 31300 frames/s, or slower when a frame
-// takes more than 20 ms): audio_reader.h reads it at a slightly varying rate.
+// MURR plays from its own ring by DMA (I2S and PWM, FRANK_AUDIO_DMA_FRAMES a
+// block) or from the scanout (HDMI). A pump on a 1 ms hardware alarm (core 0, a
+// RAM-resident ISR: an SDK repeating timer runs its alarm pool from flash) keeps
+// that ring PUMP_DEPTH frames deep: it reads the Paula ring through audio_reader.h
+// (the emulator fills it a frame at a time, paced by the display, and the reader
+// steers its rate about the ring's fill), at the output's rate - AMIGA_AUDIO_RATE
+// on PWM and I2S, 48 kHz on HDMI - and applies the volume (Q8) and I2S's level.
+// It replaced a tick at every sample (31300 interrupts a second).
 #include "audio_out.h"
 #include "pico/stdlib.h"
-#include "hardware/clocks.h"
-#include "hardware/gpio.h"
 #include "hardware/irq.h"
-#include "hardware/pio.h"
-#include "hardware/pwm.h"
 #include "hardware/timer.h"
 #include "amiga.h"
 #include "board.h"
-#include "hdmi_audio.h"
 #include "audio_reader.h"
-#include "drivers/audio/audio.h"
-#ifdef PCM5122_I2S_DATA
-#include "drivers/audio/pcm5122_init.h"
-#endif
+#include "frank/audio.h"
 
-bool is_i2s_enabled = false;      // drivers/audio/audio.c reads it
 volatile int16_t audio_volume_q8 = 256;
 
 void audio_set_volume(int q8) { audio_volume_q8 = (int16_t)(q8 < 0 ? 0 : q8 > 256 ? 256 : q8); }
 
-static i2s_config_t i2s_config = {
-    .sample_freq = AMIGA_AUDIO_RATE,
-    .channel_count = 2,
-    .data_pin = I2S_DATA_PIO,
-    .bck_pin = I2S_BCK_PIO,
-    .lck_pin = I2S_LCK_PIO,
-    .pio = pio1,                  // beside the PS/2 keyboard and the NES pad
-    .sm = 0,
-    .dma_channel = 0,
-    .dma_trans_count = 1,
-    .dma_buf = NULL,
-    .volume = 0,
-    .program_offset = 0,
-};
-
-static uint32_t i2s_div;          // Q8 PIO divider, as i2s_init sets it (at or above the rate)
-static bool     i2s_slow;         // i2s_div + 1 in use
+#define HDMI_RATE   48000u
+#define PUMP_US     1000u
+// Frames kept in MURR's ring (FRANK_AUDIO_RING, 512): two DMA blocks (I2S and
+// PWM take FRANK_AUDIO_DMA_FRAMES at once, 64) - 4 ms at 31300 Hz, 2.7 ms at 48 kHz.
+#define PUMP_DEPTH  (2u * FRANK_AUDIO_DMA_FRAMES)
+#define PUMP_CHUNK  32u
 
 static const char *out_name = "none";
-static bool analog = true;        // PWM or I2S runs (false: HDMI only)
+static bool half;                 // I2S DACs: half scale
 
-// ---- sample clock and output ---------------------------------------------------------
 static const int16_t *ring;
 static uint32_t ring_frames;
 static au_reader_t reader;
 
-static int      au_alarm = -1;
-// The period is 1e6 / AMIGA_AUDIO_RATE us exactly (whole us + a remainder in
-// 1/AMIGA_AUDIO_RATE us): HDMI announces 48 kHz against the pixel clock, and a
-// rounded period (it was 1/256 us, +112 ppm) feeds the sink more samples than it
-// plays - its FIFO overflows now and then and it mutes for a quarter second.
-static uint32_t au_target;        // next alarm, microseconds (the 32-bit timer)
-static uint32_t au_frac;          // its fraction, 1/AMIGA_AUDIO_RATE us
-#define AU_PERIOD_US  (1000000u / AMIGA_AUDIO_RATE)
-#define AU_PERIOD_REM (1000000u % AMIGA_AUDIO_RATE)
-
-static inline void __not_in_flash_func(output)(int32_t sL, int32_t sR) {
-    const int32_t vol = audio_volume_q8;
-    sL = (sL * vol) >> 8;
-    sR = (sR * vol) >> 8;
-    hdmi_audio_push((int16_t)sL, (int16_t)sR);    // the HDMI islands take the same stream
-    if (!analog) return;
-    if (is_i2s_enabled) {
-        // Half scale: Minimig's (MiSTer's) level; the DAC's 2.1 Vrms line out at
-        // Paula's full scale was far louder than PWM and HDMI.
-        const uint32_t w = ((uint32_t)(uint16_t)(sR >> 1) << 16) | (uint16_t)(sL >> 1);
-        PIO pio = i2s_config.pio;
-        const uint sm = i2s_config.sm;
-        const uint level = pio_sm_get_tx_fifo_level(pio, sm);
-        if (level < 8) pio_sm_put(pio, sm, w);
-        if (level < 2) pio_sm_put(pio, sm, w);        // nearly dry (start, a late tick): one more
-        // The PIO keeps its own clock and never waits for the tick: an empty FIFO
-        // stalls BCK/LRCK, and the DAC's PLL (PCM5102 makes its clock from BCK)
-        // turns every stall into a click.  Its rate is steered instead: the
-        // truncated Q8 divider plays a hair fast, one more a hair slow (~15 ppm
-        // each way at 252 MHz), switched to keep the 8-word FIFO about half full.
-        if (level <= 3 && !i2s_slow) {
-            i2s_slow = true;
-            pio_sm_set_clkdiv_int_frac(pio, sm, (uint16_t)((i2s_div + 1) >> 8), (uint8_t)(i2s_div + 1));
-        } else if (level >= 5 && i2s_slow) {
-            i2s_slow = false;
-            pio_sm_set_clkdiv_int_frac(pio, sm, (uint16_t)(i2s_div >> 8), (uint8_t)i2s_div);
-        }
-        return;
-    }
-    // 8-bit PWM with first-order error feedback (dither) on each channel.
-    static int16_t err_L = 0, err_R = 0;
-    int32_t xL = sL + 0x8000 + err_L;
-    if (xL < 0) xL = 0; else if (xL > 0xFFFF) xL = 0xFFFF;
-    uint16_t outL = (uint16_t)xL >> 8;
-    err_L = (int16_t)(xL - ((int32_t)outL << 8));
-    int32_t xR = sR + 0x8000 + err_R;
-    if (xR < 0) xR = 0; else if (xR > 0xFFFF) xR = 0xFFFF;
-    uint16_t outR = (uint16_t)xR >> 8;
-    err_R = (int16_t)(xR - ((int32_t)outR << 8));
-    pwm_set_gpio_level(PWM_PIN0, outR);
-    pwm_set_gpio_level(PWM_PIN1, outL);
-}
-
+static int      pump_alarm = -1;
+static uint32_t pump_target;
 static uint32_t isr_cycles;
+static uint32_t pump_full, pump_starve, pump_min = ~0u;
+
 uint32_t audio_out_isr_cycles(void) { return isr_cycles; }
-// Ticks on an empty ring (the last frame held) and frames jumped over (audio_out.h).
+// Pump runs on an empty Paula ring (the last frame held) and frames jumped over.
 void audio_out_counts(uint32_t *hold, uint32_t *skip) { *hold = reader.held; *skip = reader.skipped; }
 
-static void __not_in_flash_func(au_alarm_isr)(void) {
+void audio_out_ring_counts(uint32_t *full, uint32_t *starve, uint32_t *min_depth) {
+    *full = pump_full;
+    *starve = pump_starve;
+    *min_depth = pump_min == ~0u ? 0 : pump_min;
+    pump_min = ~0u;
+}
+
+static void __not_in_flash_func(pump)(void) {
+    const unsigned room = frank_audio_free();
+    const unsigned depth = room < FRANK_AUDIO_RING ? FRANK_AUDIO_RING - room : 0;
+    if (depth < pump_min) pump_min = depth;
+    if (!depth) pump_starve++;
+    unsigned n = depth < PUMP_DEPTH ? PUMP_DEPTH - depth : 0;
+    const int32_t vol = audio_volume_q8;
+    const int shift = half ? 9 : 8;
+    uint32_t buf[PUMP_CHUNK];
+    while (n) {
+        const unsigned c = n < PUMP_CHUNK ? n : PUMP_CHUNK;
+        for (unsigned i = 0; i < c; i++) {
+            au_reader_next(&reader, ring, ring_frames, amiga_audio_write_pos());
+            const int32_t l = (reader.l * vol) >> shift, r = (reader.r * vol) >> shift;
+            buf[i] = (uint16_t)l | (uint32_t)(uint16_t)r << 16;
+        }
+        const unsigned put = frank_audio_write(buf, c);
+        if (put < c) { pump_full += c - put; break; }
+        n -= c;
+    }
+}
+
+static void __not_in_flash_func(pump_isr)(void) {
     const uint32_t c0 = board_cycles();
-    const uint32_t bit = 1u << au_alarm;
+    const uint32_t bit = 1u << pump_alarm;
     timer_hw->intr = bit;
     hw_clear_bits(&timer_hw->intf, bit);
-    au_target += AU_PERIOD_US;
-    au_frac += AU_PERIOD_REM;
-    if (au_frac >= AMIGA_AUDIO_RATE) { au_frac -= AMIGA_AUDIO_RATE; au_target++; }
-    const uint32_t target = au_target;
-    timer_hw->alarm[au_alarm] = target;
-
-    au_reader_next(&reader, ring, ring_frames, amiga_audio_write_pos());
-    output(reader.l, reader.r);
-
-    // An alarm fires only on an exact match, so a target already behind the
-    // counter (a long IRQ-off stretch) would wait for the 32-bit wrap: force the
-    // interrupt instead, and the ticks catch up back to back.
-    if ((int32_t)(target - timer_hw->timerawl) <= 0) hw_set_bits(&timer_hw->intf, bit);
+    pump_target += PUMP_US;
+    // An alarm fires only on an exact match: after a long IRQ-off stretch the
+    // next one starts from now, and this run fills what the stretch used.
+    if ((int32_t)(pump_target - timer_hw->timerawl) <= 0) pump_target = timer_hw->timerawl + PUMP_US;
+    timer_hw->alarm[pump_alarm] = pump_target;
+    pump();
     isr_cycles += board_cycles() - c0;
 }
 
-static void pwm_pin_init(uint pin) {
-    pwm_config config = pwm_get_default_config();
-    gpio_set_function(pin, GPIO_FUNC_PWM);
-    pwm_config_set_clkdiv(&config, 1.0f);
-    pwm_config_set_wrap(&config, (1 << 8) - 1);
-    pwm_init(pwm_gpio_to_slice_num(pin), &config, true);
-    pwm_set_gpio_level(pin, 1 << 7);
-}
-
+// ZERO2: the PCM5122 board on the Pi header, probed once (MURR keeps the
+// answer) before the PS/2 keyboard takes its I2C pins (input_init).
 bool audio_out_pcm5122_present(void) {
 #ifdef PCM5122_I2S_DATA
-    return pcm5122_present(PCM5122_I2C_SDA, PCM5122_I2C_SCL);
+    return frank_audio_available(FRANK_AUDIO_HAT);
 #else
     return false;
 #endif
@@ -164,67 +103,45 @@ void audio_out_start(const int16_t *audio_ring, uint32_t frames, int mode) {
     ring = audio_ring;
     ring_frames = frames;
 
-    if (mode == 3) {                                       // HDMI only: no analog output
-        analog = false;
-        out_name = "HDMI";
-    } else
-#ifdef PCM5122_I2S_DATA
-    if (mode != 1 && audio_out_pcm5122_present() && pcm5122_init(PCM5122_I2C_SDA, PCM5122_I2C_SCL)) {
-        i2s_config.data_pin = PCM5122_I2S_DATA;
-        i2s_config.bck_pin = PCM5122_I2S_BCK;
-        i2s_config.lck_pin = PCM5122_I2S_LCK;
-        is_i2s_enabled = true;
-        out_name = "PCM5122";
-    } else
-#endif
-    if (mode == 2) {
-        is_i2s_enabled = I2S_BCK_PIO != I2S_LCK_PIO;      // forced, unless the board has none
-        if (is_i2s_enabled) out_name = "I2S";
-    } else if (mode == 0 &&
-               I2S_BCK_PIO != I2S_LCK_PIO && I2S_LCK_PIO != I2S_DATA_PIO && I2S_BCK_PIO != I2S_DATA_PIO) {
-        // Drain residual charge before probing: after a warm restart the PWM
-        // board's RC filter caps can hold the pins high, so testPins reads 1 even
-        // under pull-down and would falsely select I2S.
-        gpio_init(I2S_DATA_PIO); gpio_set_dir(I2S_DATA_PIO, GPIO_OUT); gpio_put(I2S_DATA_PIO, 0);
-        gpio_init(I2S_BCK_PIO);  gpio_set_dir(I2S_BCK_PIO, GPIO_OUT);  gpio_put(I2S_BCK_PIO, 0);
-        sleep_ms(50);
-        gpio_deinit(I2S_DATA_PIO);
-        gpio_deinit(I2S_BCK_PIO);
-        int code = board_test_pins(I2S_DATA_PIO, I2S_BCK_PIO);
-        // A pin reading HIGH under pull-down is back-fed by external circuitry,
-        // not a floating I2S input: never I2S.
-        if (code & 0b10100) code = 0;
-        is_i2s_enabled = code != 0;
-        if (is_i2s_enabled) out_name = "I2S";
-    }
+    // Our I2S and PWM pins: the board file's, moved on a WS module (GPIO 26-28 on 40-42).
+    const bool have_i2s = I2S_BCK_PIO != I2S_LCK_PIO && I2S_LCK_PIO != I2S_DATA_PIO && I2S_BCK_PIO != I2S_DATA_PIO;
+    frank_audio_set_pins(have_i2s ? I2S_DATA_PIO : -1, have_i2s ? I2S_BCK_PIO : -1, have_i2s ? I2S_LCK_PIO : -1,
+                         PWM_PIN1, PWM_PIN0);
 
-    if (!analog) {
-    } else if (is_i2s_enabled) {
-        // Above GPIO31 (the _WS modules' audio on 40-42) I2S needs a block whose
-        // window can move to gpio_base 16: pio1 is pinned to 0 by the keyboard.
-        if (i2s_config.data_pin >= 32 || i2s_config.bck_pin >= 32 || i2s_config.lck_pin >= 32)
-            i2s_config.pio = pio2;
-        i2s_volume(&i2s_config, 0);
-        i2s_init(&i2s_config);
-        i2s_div = clock_get_hz(clk_sys) * 4 / AMIGA_AUDIO_RATE;
-        i2s_slow = false;
-    } else {
-        pwm_pin_init(PWM_PIN0);
-        pwm_pin_init(PWM_PIN1);
-        out_name = "PWM";
+    // Auto: the PCM5122 board if it is fitted, else an I2S DAC found on the pins,
+    // else PWM (MURR's probe); I2S: the PCM5122 board too, if fitted.
+    frank_audio_out_t out = mode == 1 ? FRANK_AUDIO_PWM : mode == 2 ? FRANK_AUDIO_I2S : mode == 3 ? FRANK_AUDIO_HDMI
+                                                                                                   : FRANK_AUDIO_AUTO;
+    if (mode == 2 && audio_out_pcm5122_present()) out = FRANK_AUDIO_HAT;
+    if (mode == 2 && !have_i2s && out != FRANK_AUDIO_HAT) out = FRANK_AUDIO_PWM;   // the board has none
+    uint32_t rate = out == FRANK_AUDIO_HDMI ? HDMI_RATE : AMIGA_AUDIO_RATE;
+    int got = frank_audio_init(out, rate);
+    if (got < 0 && out != FRANK_AUDIO_PWM) {
+        rate = AMIGA_AUDIO_RATE;
+        got = frank_audio_switch(FRANK_AUDIO_PWM, rate);
     }
+    switch (got) {
+    case FRANK_AUDIO_I2S: out_name = "I2S"; half = true; break;
+    case FRANK_AUDIO_HAT: out_name = "PCM5122"; half = true; break;
+    case FRANK_AUDIO_PWM: out_name = "PWM"; break;
+    case FRANK_AUDIO_HDMI: out_name = "HDMI"; break;
+    default: out_name = "none"; return;
+    }
+    // Half scale on a DAC: Minimig's (MiSTer's) level; the DAC's 2.1 Vrms line out
+    // at Paula's full scale was far louder than PWM and HDMI.
 
     au_reader_start(&reader, amiga_audio_write_pos());
-    au_alarm = hardware_alarm_claim_unused(true);
-    const uint irq = hardware_alarm_get_irq_num(au_alarm);
-    irq_set_exclusive_handler(irq, au_alarm_isr);
+    au_reader_rate(&reader, rate);
+    pump();                                                // the ring full before the alarm runs
+    pump_alarm = hardware_alarm_claim_unused(true);
+    const uint irq = hardware_alarm_get_irq_num(pump_alarm);
+    irq_set_exclusive_handler(irq, pump_isr);
     irq_set_enabled(irq, true);
-    au_target = timer_hw->timerawl + AU_PERIOD_US;
-    au_frac = 0;
-    const uint32_t bit = 1u << au_alarm;
+    pump_target = timer_hw->timerawl + PUMP_US;
+    const uint32_t bit = 1u << pump_alarm;
     timer_hw->intr = bit;
     hw_set_bits(&timer_hw->inte, bit);
-    timer_hw->alarm[au_alarm] = au_target;
+    timer_hw->alarm[pump_alarm] = pump_target;
 }
 
 const char *audio_out_name(void) { return out_name; }

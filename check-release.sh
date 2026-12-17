@@ -5,7 +5,8 @@
 #     .bss (`end`) and __HeapLimit is the whole C/C++ heap - the menu's strings,
 #     the file browser, a disk's info. With 5.4 KB the DF0 browser panicked "Out
 #     of memory" (CLAUDE.md, Measured), hence the thresholds.
-#  2. The host tests: tmds_test (the PIO HDMI words and every mode's layout) and
+#  2. The host tests: MURR's (external/murr/tests: the LUT's TMDS words at our
+#     knobs, tmds_lut_test_amiga; the mode catalogue; VGA) and
 #     host/tests/smoke.sh (needs the test ROMs in roms/: host/tests/fetch_test_roms.sh).
 #
 #   ./check-release.sh            after ./build_all.sh
@@ -49,8 +50,8 @@ echo ""
 
 echo "=== host tests ==="
 cmake -S host -B build-host >/dev/null && cmake --build build-host -j >/dev/null
-./build-host/tmds_test || EXIT=1
-./build-host/tmds_test_zero2 || EXIT=1
+cmake -S external/murr/tests -B build-murr-tests >/dev/null && cmake --build build-murr-tests -j >/dev/null
+(cd build-murr-tests && ctest --output-on-failure) || EXIT=1
 if [ -f roms/aros-rom.bin ] && [ -f roms/diagrom-13.bin ]; then
     host/tests/smoke.sh roms || EXIT=1
 else

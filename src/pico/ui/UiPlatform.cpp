@@ -1,12 +1,11 @@
 // pico-amiga — the menu's hooks into the firmware (UiPlatform.h).
 #include "UiPlatform.h"
 #include "pico/stdlib.h"
-#include "hardware/watchdog.h"
+#include "frank/platform.h"     // frank_reboot_clean
 #include <stdio.h>
 #include "input.h"
 #include "machine.h"
 #include "audio_out.h"
-#include "hdmi_audio.h"
 extern "C" {
 #include "video.h"
 }
@@ -47,16 +46,34 @@ extern "C" void ui_load_settings(void) { Config::load(); }
 
 extern "C" void ui_init(amiga_row_t *framebuffer) { nm::gfxSetFramebuffer(framebuffer); }
 
-extern "C" int settings_cpu_mhz(void)   { return Config::cpu_mhz; }
+// Safe boot (main.c, after a boot that failed): the clocks below instead of the
+// card's for this boot only.  Config keeps the card's values, so the menu shows
+// and edits them and nothing safe is ever saved.
+static bool s_safe_boot;
+extern "C" void settings_safe_boot(bool on) { s_safe_boot = on; }
+extern "C" bool settings_is_safe_boot(void) { return s_safe_boot; }
+extern "C" bool settings_clocks_trial_begin(void) { return Config::clocksTrialBegin(); }
+extern "C" void settings_clocks_trial_end(void) { Config::clocksTrialEnd(); }
+extern "C" void ui_safe_boot_notice(void) {
+    if (!s_safe_boot) return;
+    sleep_ms(500);                       // let the display lock on
+    nm::uiOsdMsg("The last boot failed.\n"
+                 "Running without the overclock:\n"
+                 "252 MHz, flash and PSRAM 63 MHz.\n"
+                 "Lower Options > Overclock (F12);\n"
+                 "a reboot applies the settings.", 2, 15000);
+}
+
+extern "C" int settings_cpu_mhz(void)   { return s_safe_boot ? 252 : Config::cpu_mhz; }
 extern "C" bool settings_frame_skip(void) { return Config::frame_skip; }
-extern "C" int settings_vreg_mv(void)   { return Config::vreg_mv; }
+extern "C" int settings_vreg_mv(void)   { return s_safe_boot ? 1600 : Config::vreg_mv; }
 // Audio > Output: 3 (HDMI only) means nothing on a VGA display - the DAC then.
 extern "C" int settings_audio_out(void) {
     return Config::audio_out == 3 && video_is_vga() ? 0 : Config::audio_out;
 }
 extern "C" bool settings_dbg_uart(void) { return Config::dbg_uart; }
-extern "C" int settings_flash_mhz(void) { return Config::max_flash_freq; }
-extern "C" int settings_psram_mhz(void) { return Config::max_psram_freq; }
+extern "C" int settings_flash_mhz(void) { return s_safe_boot ? 66 : Config::max_flash_freq; }
+extern "C" int settings_psram_mhz(void) { return s_safe_boot ? 66 : Config::max_psram_freq; }
 extern "C" bool settings_hdmi_capture(void) { return Config::hdmi_capture; }
 
 extern "C" int settings_video_mode(void) { return video_is_vga() ? Config::vga_vmode : Config::hdmi_vmode; }
@@ -81,6 +98,7 @@ extern "C" void settings_apply_video(void) {
     video_set_hpos(Config::hpos);
     if (video_is_vga()) vga_set_colour(Config::vga_colour);
     video_scanlines = Config::scanlines;
+    video_set_crt(Config::crt_filter);
     amiga_set_fb_x0(Config::hpos ? AMIGA_FB_X0_WIDE : AMIGA_FB_X0_CENTRE);
     amiga_set_vcentre(Config::vcentre);
     amiga_render_async(true);            // Denise's rendering shared with core 1, always
@@ -96,15 +114,12 @@ extern "C" void settings_apply_chip_bus(void) {
 }
 
 // Options > Overclock > SD card high speed: live both ways on the mounted card
-// (drivers/sdcard; the PC build's is a stub).
+// (MURR's drivers/storage/sd_spi; the PC build's is a stub).
 extern "C" void sdcard_set_high_speed(int enable);
 extern "C" void settings_apply_sd(void) { sdcard_set_high_speed(Config::sd_high_speed); }
 
 extern "C" void settings_apply_sound(void) {
     audio_set_volume(Config::volume * 16);
-    // HDMI carries the sound only when picked: DVI monitors do not work with
-    // sound in the signal, so Auto leaves it off.
-    hdmi_audio_set_enabled(settings_audio_out() == 3);
     // Audio > Filter / Stereo separation / Drive sound, and the floppy's speed
     // (Devices > Floppy drives): the core's, kept across its resets.
     amiga_set_audio_filter(Config::audio_filter);
@@ -130,9 +145,11 @@ namespace OSD {
 
 void clickNoPause() {}
 
+// MURR's reboot: core 1 off, the PSRAM back in SPI mode (in QPI it answers the
+// boot ROM's flash probe on the shared bus), the boot clock and flash timing; asked
+// for, so not a failed boot to the boot guard.
 void esp_hard_reset() {
-    watchdog_reboot(0, 0, 0);
-    for (;;) tight_loop_contents();
+    frank_reboot_clean(false);
 }
 
 }  // namespace OSD

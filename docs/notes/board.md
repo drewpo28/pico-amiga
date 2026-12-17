@@ -29,17 +29,40 @@
 
 ## Drivers
 
-- `src/pico/drivers/` are pico-speccy's drivers (USB HID/XInput, fabgl VK keyboard
-  queue, PS/2, NES pad, SD); local changes are marked `PICO-AMIGA:`, and
-  `drivers/input_glue.h` stands in for pico-speccy's Config/Debug/ESPectrum.
-  `external/tinyusb` is pico-speccy's TinyUSB 0.21 copy (PICO_TINYUSB_PATH).
+- The SD card, FatFs, USB (TinyUSB 0.21 with pico-speccy's host patches), PS/2 and
+  the NES pads are MURR's (`frank_storage`, `frank_input`). `src/pico/input_devices.cpp`
+  turns `frank_input`'s events into what the menu takes (HID reports become
+  virtual keys in `src/pico/input.cpp`, the pads push theirs, the `Mouse::` counters
+  of `input_devices.h`);
+  it sets the PS/2 keyboard's pin and the NES pads' pins at run time (the UART
+  log, the ZERO2 DAC board, our pad wiring). The virtual-key queue is MURR's too
+  (`frank/vkeys.h`: FabGL's `VK_*` vocabulary and the HID table, written afresh in
+  2026-12 in place of FabGL's 3100 GPL lines; the joystick key maps on the card moved
+  to `joykeys`, the numbering changed); the menu and input.cpp call `frank_vk_*`
+  directly, nothing of pico-speccy's FabGL layer is left.
+- The UART log is MURR's run-time console (`frank_console_uart_*`, `src/pico/dbg_uart.c`):
+  printf into a ring sent by the UART's TX interrupt (heap 4 KB until PSRAM is up,
+  then 8 KB at PSRAM hi + 48 KB), and the console protocol on DBG_UART_RX_PIN
+  (`~C help~`, `~BOOT~` to reflash, `~RST~`), polled from the main loop. RX is
+  GPIO 1 (MURM2 / PICO_PC / MURM: on PICO_PC and MURM the PS/2 keyboard has moved
+  off it with the log on) or 21 (PICO_DV, ZERO2: there also the PCM5122's I2S data).
+- The sound is MURR's too (`frank_audio`: PWM by DMA, I2S on PIO by DMA, the PCM5122
+  board, HDMI), one output picked at boot (Audio > Output). `src/pico/audio_out.c`
+  pumps it from a 1 ms alarm (core 0, in RAM): `audio_reader.h` reads the Paula ring
+  at the output's rate (31300 Hz on PWM / I2S, 48 kHz on HDMI), steering its rate
+  about the ring's fill, with the volume (Q8) and the DACs' half scale; MURR's ring
+  (512 frames, HDMI's the same storage) is kept two DMA blocks deep (64 frames each:
+  `FRANK_AUDIO_DMA_FRAMES`). Any output but HDMI leaves the link DVI (no data
+  islands). The pins are ours (`frank_audio_set_pins`: a WS module's 40-42), I2S on
+  pio2 (pio1 on MURM2_WS, whose pio2 is the NES pad's at GPIO 16-47); the PCM5122
+  board is probed once before PS/2 takes its pins (`FRANK_AUDIO_HAT_WITH_PS2`).
   Boards and pins: `cmake/boards.cmake` (same names and GPIOs as pico-speccy).
 
 ## Releases
 
 - Releases (pico-speccy's scheme): `./build_all.sh` (MURM MURM2 PICO_PC PICO_DV
   ZERO2, Release, CPU_MHZ 252 = a fresh card's clock, build-all/<BOARD>, UF2s to firmware/),
-  `./check-release.sh` (heap = __HeapLimit - end per image, tmds_test, smoke),
+  `./check-release.sh` (heap = __HeapLimit - end per image, MURR's host tests, smoke),
   `./draft-release.sh [ver] [--prerelease] [--skip-build] [--notes f]` (gh
   release with the Downloads table of tools/release_downloads.py). Claude
   commands: /pre-release, /draft-release, /release, /getch, /update-readme.
@@ -51,23 +74,32 @@
   clk_sys 540 (PIO divider 2.0, HSTX clk_hstx 135 / 5, VGA / 20; CEA's 864 x 625
   and 856 x 525 lines) and 36 MHz ones for 800x600; Config::load forces the core
   to 1.80 V with it (pico-speccy's DVp2 corrupted SRAM at 1.60-1.70 V); the PSRAM
-  SCK is 540 / 4 = 135 MHz, the proven ceiling (psram.c); the flash limit's
-  divider follows as always (66 -> 60 MHz).
-- PIO TMDS (video_pio.c) goes out by lookup, pico-speccy's scheme with a
-  palette per line (tmds_lut.h): a line is 416 entry numbers (one per two
-  pixels), a DMA chain + a converter SM turn them into the entries' pin words.
-  Core 1 builds lines two ahead, encoding only each new colour / hires pair of
-  a line into its page (5 pages for 4 line buffers: a row's second line reuses
-  the first's numbers). The entry window must be 64 KB-aligned: it is the
-  `.hdmi_lut` section at ORIGIN(RAM), src/pico/ld/ overrides the SDK's
-  section_ram_vector_table.incl. Entries come from tables of balanced character
-  pairs (tmds_pio.h, tmds_pair.h); hires pairs of different colours use
+  SCK is 540 / 4 = 135 MHz, the proven ceiling (main.c's cap on the setting, the
+  bring-up MURR's `frank_psram_init_cs`); the flash limit's divider follows
+  as always (66 -> 60 MHz, `frank_clocks_apply`).
+- PIO TMDS goes out by lookup, pico-speccy's scheme with a palette per line:
+  a line is 416 entry numbers (one per two pixels), a DMA chain + a converter SM
+  turn them into the entries' pin words. Core 1 builds lines two ahead, encoding
+  only each new colour / hires pair of a line into its page (4 pages for 4 line
+  buffers: a row's second line reuses the first's numbers). Since MURR's
+  video v2 phase 3 (2026-12-11) the scanout is the SDK's LUT back-end
+  (`external/murr/drivers/video/pio/hdmi_lut.c` + `tmds_lut.h`, our old
+  video_pio.c and tmds_*.h moved there and are gone from this tree since phase 6; `FRANK_HDMI_BACKEND=lut` with the knobs
+  in CMakeLists.txt: 4 pages of the 720-pixel picture, kernels for PAL8 / PAL4 at
+  x1 and RGB444 at x2 only, the audio ring at 512 frames, which keeps PICO_DV's
+  heap where video_pio.c had it, ~11 KB), pumped from core 1's loop in main.c
+  (`frank_video_pump()` before each render step); -DVIDEO_LUT=ON runs the LUT on
+  MURM2's HSTX pins for the bench. The entry window must be 64 KB-aligned: it is the
+  `.hdmi_lut` section at ORIGIN(RAM), src/pico/ld/frank_ram_first.ld (MURR's
+  linker script takes it in there; the SDK's `.bss.frank_video_lut` and the old
+  `.bss.hdmi_lut_window` both). Entries come from tables of balanced character
+  pairs (MURR's tmds_pio.h, tmds_pair.h); hires pairs of different colours use
   per-lane [16][16] tables whose second character may be off by up to 4 levels
   to keep each pair DC-balanced. The word format was checked bit-for-bit
   against pico-speccy's hdmi_pack3_pio / hdmi_pins_pio for the PICO_DV pin map;
-  build-host/tmds_test decodes all 4096 colours like a receiver and checks the
-  lookup lines against the CPU encoder word for word. Re-run it after touching
-  tmds_pio.h, tmds_pair.h or tmds_lut.h.
+  the SDK's `tests/tmds_lut_test` (build-host/tmds_test before, gone) decodes all 4096
+  colours like a receiver and checks the lookup lines against the CPU encoder
+  word for word, at our knob setting too (`tmds_lut_test_amiga`).
 - **Video > Output > Mode** (video_modes.c, pico-speccy's VM_* numbers and timings in
   storage.nvs hdmi_vmode / vga_vmode): 640x480 at 60 Hz (default: not every display
   takes 50 Hz; a 320 x 240 window on the standard screen; Picture position moves
@@ -78,18 +110,24 @@
   scanout has its rows: HSTX needs a pixel clock of clk_sys / 5, 10, 15 or 20
   (800x600 at 50 Hz: 37.8 MHz at 378, 50.4 at 252/504); the PIO HDMI a divider of a
   whole or half number (800x600 at 50 Hz: 37.8 at 378, 33.6 at 504, none at 252), its
-  lookup line a runtime tl_layout_t (tmds_lut.h: black borders are TL_E_BLACK,
-  tmds_test lays out every mode at every clock from video_modes.c and checks it); VGA runs 800x600 at VESA's 60 Hz (42 MHz, 1108 x
+  lookup line a runtime tl_layout_t (MURR's tmds_lut.h: black borders are TL_E_BLACK); VGA runs 800x600 at VESA's 60 Hz (42 MHz, 1108 x
   628). A 50 Hz mode paces the emulation by its frames, 60 Hz by its lines in 20
   ms: a moving cut, as pico-speccy's V-Sync off. A new mode is kept only once
   confirmed: the commit writes the old ones to vmode_pending.nvs (F_VMODE) and the
   boot that finds it asks for 15 s, then reverts and reboots.
-- **HSTX lines use no RAW_REPEAT / TMDS_REPEAT** (video_hstx.c): every control
+- **HSTX lines used no RAW_REPEAT / TMDS_REPEAT** (the old video_hstx.c): every control
   period is a RAW run, one word per pixel, as pico-speccy paces its blank lines; a
   black picture line is TMDS from a zero line. With RAW_REPEAT | 688 (640x480's
   blank-line back porch + width) the blank lines played ~300 px, the frame ran at
   63 Hz and no display locked (PCp2, MURM2: HSTX had never shown a picture); split
   into runs of 255 the stream fell apart. Lines/s per mode is the check.
+  **Superseded (2026-12-11):** the HSTX boards now run MURR's scanout
+  (video_frank.c; external/murr `drivers/video/hstx/psx_video.c`),
+  whose command lists do use RAW_REPEAT (blank lines as one repeat of back porch +
+  width, 756 at 720x576), and m2p2 shows the picture and plays the sound with it, in
+  every mode of the menu, with scanlines and the picture position. So the 2026-10-29
+  failure was in video_hstx.c's own lists, not in RAW_REPEAT as such; video_hstx.c
+  is gone since video-v2 phase 6 (2026-12-13).
 - **No DMA reads from PSRAM while the PIO TMDS scanout runs** (PICO_DV): the DMA
   has one read master, a PSRAM read stalls it for hundreds of ns, the video
   channel starves and HDMI drops (tried: a per-line bitplane prefetch, hires
@@ -111,8 +149,10 @@
   CPU-bound seconds in the data reads, the fetch window's reads and the dispatch
   loop (the 128 KB handler index in flash), ~170 cycles an instruction; the
   bitplane reads (dma_unit, 20% of the render-bound seconds) are the same PSRAM
-  behind 8-byte XIP lines.  Debug > PC profiler now samples core 1 too ("PROF1"
-  lines, `tools/pcprof.py --core 1`; core 1's loop polls board_pcprof_core1_poll).
+  behind 8-byte XIP lines.  Debug > PC profiler is MURR's sampler since
+  2026-12-14 (`frank_prof_*`, 4096 PCs at 200 us a run, core 0 and core 1 in
+  turn, ~3 s each on the wire; `tools/pcprof.py [--core 1]` sums them by
+  function and 64-byte bucket; the older bucket tables were pico-speccy's PcProf).
 - **Check where AMIGA_HOT code lands** (`arm-none-eabi-nm`): a static AMIGA_HOT
   function inlined into a flash caller runs from flash. run_line sat inside
   amiga_run_frame that way (now noinline), the blits inside blitter.c's start().
@@ -151,13 +191,34 @@ consumer going through one page resolver) needs 16-32 KB to matter, i.e. a
 smaller framebuffer - which the owner ruled out (2026-11-09).
 
 Freed instead (2026-11-09): Musashi's two hot handler sets share one SRAM window
-as ld overlays (`src/pico/ld/section_extra_post_data.incl`, m68kconf.h
-M68KI_HOT_SECTION; board_load_cpu_overlay() copies the running CPU's set from
-flash at amiga_set_cpu; the heap starts at the window's end, HEAP_LOC): the
-window is the larger set, 20.7 KB, not the sum of 32 KB, and the 68EC020's set
-can grow to the window for free.  The audio ring (16 KB) moved to PSRAM at +2 MB
-+ 32 KB (Paula writes it, the audio tick reads it, no DMA).  Heap on PICO_DV: 19
--> 50 KB.  A linker `.incl` change needs the ELF deleted: ninja does not track it.
+as ld overlays (`src/pico/ld/frank_post_bss.ld`, taken in after .bss by
+MURR's linker script; m68kconf.h M68KI_HOT_SECTION; board_load_cpu_overlay()
+copies the running CPU's set from flash at amiga_set_cpu; the heap starts at the
+window's end): the window is the larger set, 20.7 KB, not the sum of 32 KB, and
+the 68EC020's set can grow to the window for free.  The audio ring (16 KB) moved
+to PSRAM at +2 MB + 32 KB (Paula writes it, the audio pump reads it, no DMA).
+Heap on PICO_DV: 19 -> 50 KB.  (Before 2026-12-11 the fragments were pico-sdk
+2.3 `.incl` overrides, which ninja did not track: a change needed the ELF
+deleted.  MURR's `frank_linker_fragments()` adds them as link dependencies.)
+
+**The platform is MURR's (2026-12-11, `frank_firmware()`; bench-verified on m2p2
+the same day):** its boot
+constructor runs the boot guard (3 failed boots in a row enter BOOTSEL, a 16 s
+watchdog until `frank_boot_ok()`, which main.c calls once the platform is up and
+then stops the watchdog: the menu, a DMS, an LhA run longer than it allows) and
+the SRAM heap (dlmalloc after .bss; `board_free_heap()` is `frank_sram_free()`;
+the PSRAM is the machine's, not malloc's); main.c applies the card's clock,
+voltage and flash / PSRAM speeds (`frank_clocks_apply`, `frank_psram_init_cs`:
+FRANK_RUNTIME_BOARD), keeps clk_peri at our 300 MHz rule for the SD card, and
+calls `frank_init()` (its boot log - the reset's cause, a crash's PC - goes into
+the UART log).  Stacks: core 0 on the SDK's 8 KB region at the top of RAM
+(`frank_linker_script STACK_KB 8`: it was 4 KB in SCRATCH_Y spilling into
+SCRATCH_X), core 1 on 4 KB in main RAM (`FRANK_CORE1_STACK`).  The board header
+is the SDK's generated one (`boards/gen/frank_m2.h` for MURM2, ...: the chip,
+flash, PSRAM CS1, HDMI pins); the `_W` / `_WS` builds wait for the SDK's board
+modifier.  A menu reboot is `frank_reboot_clean()` (PSRAM back to SPI first).
+Heap on m2p2 (HSTX): 35.7 -> 29.7 KB (the 8 KB stack region, less the 3 KB of
+clock.c / psram.c that ran from RAM).
 
 Tried and reverted (2026-11-09, commits 4f97e37 / 83856a7): a fetch page pool -
 3 x 8 KB of SRAM holding copies of the chip RAM pages the CPU runs from most,

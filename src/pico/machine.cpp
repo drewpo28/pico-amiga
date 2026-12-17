@@ -173,10 +173,20 @@ void machine_home_migrate(void) {
 static uint8_t *s_nvram;
 static uint8_t s_nvram_wait;
 
+static uint8_t *s_cd_mem;              // 4 KB of PSRAM (machine_cd_mem): the TOC, then the NVRAM at +2 KB
 static uint8_t *nvram_get(bool cd32) {
-    if (!cd32) { free(s_nvram); s_nvram = NULL; return NULL; }
+    if (!cd32) {
+        if (!s_cd_mem) free(s_nvram);
+        s_nvram = NULL;
+        return NULL;
+    }
     if (s_nvram) return s_nvram;
-    s_nvram = (uint8_t *)calloc(1, 1024);
+    if (s_cd_mem) {
+        s_nvram = s_cd_mem + 2048;
+        memset(s_nvram, 0, 1024);
+    } else {
+        s_nvram = (uint8_t *)calloc(1, 1024);
+    }
     if (s_nvram) load_file(CD32_NVRAM, s_nvram, 1024);
     return s_nvram;
 }
@@ -192,7 +202,14 @@ void machine_frame(void) {
     UINT n;
     f_mkdir("/pico-amiga");
     if (f_open(&f, CD32_NVRAM, FA_WRITE | FA_CREATE_ALWAYS) != FR_OK) return;
-    f_write(&f, s_nvram, 1024, &n);
+    // Through a stack buffer: a whole-sector write goes from the caller's buffer
+    // straight to the card's DMA, and no DMA may read the PSRAM while the PIO
+    // HDMI scanout runs (docs/notes/board.md).
+    uint8_t blk[512];
+    for (uint32_t o = 0; o < 1024; o += sizeof blk) {
+        memcpy(blk, s_nvram + o, sizeof blk);
+        if (f_write(&f, blk, sizeof blk, &n) != FR_OK || n != sizeof blk) break;
+    }
     f_close(&f);
 }
 
@@ -213,7 +230,8 @@ void machine_frame(void) {
 // back does not walk the FAT chain from the file's start.
 #define CD_STEP 3
 struct CdDisc {
-    cd_toc_t toc;
+    cd_toc_t *toc;                      // in PSRAM (machine_cd_toc_mem), else own_toc on the heap
+    cd_toc_t *own_toc;
     FIL f;
     DWORD map[64];
     int open;                           // the file f is, -1 = none
@@ -225,6 +243,20 @@ struct CdDisc {
 };
 static CdDisc *s_cd;
 static std::string s_cd_path;
+// The TOC's home (1.6 KB: 99 tracks) out of the SRAM heap, where the PSRAM layout
+// has room (main.c; the NVRAM after it): PICO_DV's heap was ~9 KB, and a CD32
+// with an HDF took over half of it - a panic "Out of memory" on the board
+// (2026-12-14).
+static cd_toc_t *s_cd_toc_mem;
+static_assert(sizeof(cd_toc_t) <= 2048, "the TOC's 2 KB of machine_cd_mem");
+void machine_cd_mem(void *p) {
+    s_cd_mem = (uint8_t *)p;
+    s_cd_toc_mem = (cd_toc_t *)p;
+}
+static void cd_free(CdDisc *d) {
+    free(d->own_toc);
+    delete d;
+}
 
 static uint32_t cd_file_cb(void *ctx, int index, const char *name) {
     CdDisc *d = (CdDisc *)ctx;
@@ -266,7 +298,7 @@ static bool cd_fill(CdDisc *d, uint8_t *buf) {
     if (!n || d->c_n + n > d->c_cap) return true;
     int file, mode;
     uint32_t off, ss, run;
-    if (!cd_locate(&d->toc, next, &file, &off, &ss, &mode, &run) || !cd_read_cb(d, file, off, cd_slot(d, buf, next), n * ss)) {
+    if (!cd_locate(d->toc, next, &file, &off, &ss, &mode, &run) || !cd_read_cb(d, file, off, cd_slot(d, buf, next), n * ss)) {
         d->c_n = d->c_cap = 0;
         return false;
     }
@@ -291,7 +323,7 @@ static const uint8_t *cd_cached(CdDisc *d, uint32_t lsn) {
         uint32_t off, ss, run;
         d->c_n = 0;
         d->c_cap = 0;
-        if (!cd_locate(&d->toc, lsn, &file, &off, &ss, &mode, &run)) return NULL;
+        if (!cd_locate(d->toc, lsn, &file, &off, &ss, &mode, &run)) return NULL;
         d->c_base = d->c_lsn = lsn;
         d->c_end = lsn + run;
         d->c_ss = ss;
@@ -311,7 +343,7 @@ static int cd_sector(void *, uint32_t lsn, uint8_t *dst) {
     CdDisc *d = s_cd;
     if (!d) return -1;
     const uint8_t *p = cd_cached(d, lsn);
-    if (!p) return d->c_n ? -1 : cd_read_sector(&d->toc, lsn, dst, cd_read_cb, d);   // no buffer: a sector a read
+    if (!p) return d->c_n ? -1 : cd_read_sector(d->toc, lsn, dst, cd_read_cb, d);   // no buffer: a sector a read
     if (!d->c_mode) return -1;
     cd_unpack_sector(p, d->c_ss, dst);
     return d->c_mode;
@@ -324,22 +356,25 @@ static const uint8_t *cd_audio(void *, uint32_t lsn) {
     return p && !d->c_mode && d->c_ss == 2352 ? p : NULL;
 }
 static void cd_track(void *, int n, uint32_t *lsn, uint8_t *ctrl) {
-    if (!s_cd || n < 1 || n > s_cd->toc.tracks) return;
-    *lsn = s_cd->toc.t[n - 1].lsn;
-    *ctrl = s_cd->toc.t[n - 1].mode ? 4 : 0;
+    if (!s_cd || n < 1 || n > s_cd->toc->tracks) return;
+    *lsn = s_cd->toc->t[n - 1].lsn;
+    *ctrl = s_cd->toc->t[n - 1].mode ? 4 : 0;
 }
 
 bool machine_set_cd(const char *path) {
     amiga_set_cd(NULL);
     if (s_cd) {
         if (s_cd->open >= 0) f_close(&s_cd->f);
-        delete s_cd;
+        cd_free(s_cd);
         s_cd = NULL;
     }
     s_cd_path.clear();
     if (!path || !*path) return true;
     CdDisc *d = new (std::nothrow) CdDisc;
     if (!d) return false;
+    d->own_toc = s_cd_toc_mem ? NULL : (cd_toc_t *)malloc(sizeof(cd_toc_t));
+    d->toc = s_cd_toc_mem ? s_cd_toc_mem : d->own_toc;
+    if (!d->toc) { delete d; return false; }
     d->open = -1;
     d->c_lsn = d->c_n = d->c_cap = 0;
     const std::string p = path;
@@ -354,20 +389,20 @@ bool machine_set_cd(const char *path) {
             char *text = (char *)malloc((size_t)fi.fsize);
             if (text) {
                 if (load_file(path, (uint8_t *)text, (uint32_t)fi.fsize) == fi.fsize)
-                    ok = cd_parse_cue(text, (uint32_t)fi.fsize, &d->toc, cd_file_cb, d);
+                    ok = cd_parse_cue(text, (uint32_t)fi.fsize, d->toc, cd_file_cb, d);
                 free(text);
             }
         }
     } else if (f_stat(path, &fi) == FR_OK) {
         d->names.push_back(p.substr(p.find_last_of('/') + 1));
-        ok = cd_from_iso((uint32_t)fi.fsize, &d->toc);
+        ok = cd_from_iso((uint32_t)fi.fsize, d->toc);
     }
-    if (!ok) { delete d; return false; }
+    if (!ok) { cd_free(d); return false; }
     s_cd = d;
     s_cd_path = path;
-    printf("cd: %s, %d track%s, %u MB\n", path, d->toc.tracks, d->toc.tracks == 1 ? "" : "s",
-           (unsigned)(d->toc.leadout / 512));
-    const amiga_cd_t cd = { cd_sector, cd_track, cd_audio, NULL, (uint8_t)d->toc.tracks, d->toc.leadout };
+    printf("cd: %s, %d track%s, %u MB\n", path, d->toc->tracks, d->toc->tracks == 1 ? "" : "s",
+           (unsigned)(d->toc->leadout / 512));
+    const amiga_cd_t cd = { cd_sector, cd_track, cd_audio, NULL, (uint8_t)d->toc->tracks, d->toc->leadout };
     amiga_set_cd(&cd);
     return true;
 }
@@ -1392,7 +1427,7 @@ struct WhdBuild {
     const char *img;
     char       *msg; unsigned msg_size;
     FIL         in, out, card_f;
-    DIR         dirs[WHD_WALK_DEPTH];
+    FFDIR       dirs[WHD_WALK_DEPTH];
     FILINFO     fi;
     WhdCard     card[WHD_CARD_MAX]; int ncard;
     whd_extra_t extra[WHD_EXTRA_MAX]; int nextra;
@@ -1458,7 +1493,7 @@ static void whd_walk(WhdBuild &b, const char *rel, int depth) {
     if (depth >= WHD_WALK_DEPTH) return;
     char dir[160];
     snprintf(dir, sizeof dir, WHD_DIR "%s%s", rel[0] ? "/" : "", rel);
-    DIR *d = &b.dirs[depth];
+    FFDIR *d = &b.dirs[depth];
     FILINFO *fi = &b.fi;
     if (f_opendir(d, dir) == FR_OK) {
         while (b.ncard < WHD_CARD_MAX && f_readdir(d, fi) == FR_OK && fi->fname[0]) {

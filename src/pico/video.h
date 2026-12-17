@@ -5,9 +5,9 @@
 #include "video_modes.h"
 
 // Video output of the AMIGA_FB_H framebuffer rows (amiga.h), at 720x576 or in
-// another Video > Output > Mode (video_modes.h): HDMI (video_hstx.c, or video_pio.c on
-// boards without HSTX pins), or VGA (video_vga.c) when a VGA resistor ladder is
-// on the same pins.  720x576 is 50.06 Hz on HDMI, 49.97 Hz on VGA.
+// another Video > Output > Mode (video_modes.h): HDMI, or VGA when a VGA resistor
+// ladder is on the same pins, both MURR's (video_frank.c).  720x576 is 50.06 Hz on
+// HDMI, 49.97 Hz on VGA.
 
 // Probe the display pins (VGA ladder or HDMI connector, as pico-speccy decides it).
 // Call once at boot, before video_start(); takes ~130 ms.
@@ -41,8 +41,15 @@ static inline uint32_t video_dim(uint32_t c, int s) {
          : s == VIDEO_SCAN_LIGHT ? c - ((c >> 2) & 0x03330333u) : c;
 }
 
+// Video > Picture > CRT filter (Config::crt_filter, video_crt.h): the level's
+// column mask, read by the scanout line by line (frank_line_t.mask), and its
+// colour mix (frank_video_set_colour_mix).  From core 0, live.
+#include "video_crt.h"
+extern volatile uint8_t video_crt_mask;
+void video_set_crt(int level);
+
 // Start scanout. Call on the core that will own the DMA IRQ (core 1).  HDMI also
-// carries the sound in its data islands, fed by audio_out.c's tick (hdmi_audio.c).
+// carries the sound in its data islands when Audio > Output is HDMI (audio_out.c).
 void video_start(const amiga_row_t *framebuffer);
 
 // Number of output frames completed.
@@ -60,7 +67,7 @@ uint32_t video_stalled_lines(void);
 // 0 elsewhere): its share of core 1 next to the render (amiga_render_pump).
 void video_core1_cycles(uint32_t *irq, uint32_t *enc);
 
-// The back-ends.
+// The scanout (video_frank.c, HDMI or VGA).
 void hdmi_start(const amiga_row_t *framebuffer);
 uint32_t hdmi_frames(void);
 uint32_t hdmi_lines(void);
@@ -68,14 +75,7 @@ uint32_t hdmi_frame_lines(void);
 uint32_t hdmi_late_lines(void);
 uint32_t hdmi_stalled_lines(void);
 void hdmi_core1_cycles(uint32_t *irq, uint32_t *enc);
-// PIO HDMI only: `size` bytes of its memory for VGA, which runs instead of it (or NULL).
-void *hdmi_spare(uint32_t size);
-void vga_start(const amiga_row_t *framebuffer);
-uint32_t vga_frames(void);
-uint32_t vga_lines(void);
-uint32_t vga_frame_lines(void);
-uint32_t vga_late_lines(void);
 // Video > Output > Colour (Config::vga_colour): how a 4-bit channel reaches the
-// ladder's 2 bits.  Live; before vga_start it only picks the first tables.
+// ladder's 2 bits.  Live.
 enum { VGA_COLOUR_DITHER, VGA_COLOUR_CHECKER, VGA_COLOUR_SOLID, VGA_COLOUR_DITHER4 };
 void vga_set_colour(int mode);

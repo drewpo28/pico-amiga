@@ -21,7 +21,7 @@ picture and sound over HDMI, or picture over VGA.
 | A1200 | AGA (8 bitplanes, HAM8, 256 colours of 4,096 on screen), a 68EC020, 2 MB chip RAM, Gayle with the IDE hard disks as on the A600, Fast RAM of 1 / 2 / 4 MB; Machine > A1200 > Chip bus picks how much the CPU waits for the chip bus (a stock A1200, or with its instruction cache counted) |
 | CD32 | AGA, a 68EC020, 2 MB chip RAM, Akiko: the CD drive (an `.iso`, or a `.cue` with its BINARY track files), the NVRAM for saves, chunky-to-planar, the pad. CD audio tracks (a `.cue` with AUDIO tracks, 2352 bytes a sector) are mixed in with Paula |
 | Display | lowres, hires at its full 640 pixels, HAM, interlace with both fields, sprites, copper, blitter. A frame the board has no time for is emulated but not drawn (Video > Picture > Skip frames when late), so the sound and the speed hold; an interlaced screen that is too heavy (the CD32's boot screen) shows one field, 25 pictures a second |
-| Sound | Paula, 4 DMA channels; the A500's and A1200's filters (the LED filter following the power LED), stereo separation, the floppy drive's clicks and hum (Audio) |
+| Sound | Paula, 4 DMA channels; the A500's and A1200's filters (the LED filter following the power LED), stereo separation, the floppy drive's clicks and hum and the hard disk's head ticks (Audio > Drive sound) |
 | Disks | DF0-DF3: ADF streamed from the SD card and written back to it; DMS unpacked into PSRAM (write-protected); `.m3u` disk sets; Devices > Floppy drives > Speed (1x a real drive - 8x, 4x by default) and Warp while loading |
 | Kickstart | built into the firmware (see [Building](#building)) or any 256 / 512 KB ROM file from the card |
 
@@ -41,15 +41,17 @@ The 68000 and the 68EC020 are [Musashi](https://github.com/kstenerud/Musashi);
 
 | Board | `-DBOARD=` | Video |
 |---|---|---|
-| Murmulator 1.x | `MURM` | PIO |
-| Murmulator 2.0 | `MURM2` (default) | HSTX |
-| Olimex RP2040-PICO-PC + Pico 2 | `PICO_PC` | HSTX (red and green lanes swapped) |
-| Pimoroni Pico DV Demo Base + Pico Plus 2 | `PICO_DV` | PIO (SD on PIO SPI) |
-| Waveshare RP2350-PiZero | `ZERO2` | PIO |
+| Murmulator 1.x | `MURM` | PIO, MURR's LUT back-end |
+| Murmulator 2.0 | `MURM2` (default) | HSTX through MURR's driver (`external/murr`, a submodule: `git submodule update --init`) |
+| Olimex RP2040-PICO-PC + Pico 2 | `PICO_PC` | HSTX through MURR's driver (red and green lanes swapped) |
+| Pimoroni Pico DV Demo Base + Pico Plus 2 | `PICO_DV` | PIO, MURR's LUT back-end (SD on PIO SPI) |
+| Waveshare RP2350-PiZero | `ZERO2` | PIO, MURR's LUT back-end |
 
-The carriers also take a W module: `_W` for a Pico 2 W / Pico Plus 2 W, `_WS`
-for the Waveshare RP2350B-Plus-W (`-DBOARD=MURM2_W`, ...; the radio is not
-used). Pin maps are pico-speccy's (`cmake/boards.cmake`).
+The platform (clocks, PSRAM, heap, linker script, boot guard) is MURR's on every
+board (`frank_firmware()`, `docs/murr/`). The carriers also take a W module:
+`_W` for a Pico 2 W / Pico Plus 2 W, `_WS` for the Waveshare RP2350B-Plus-W
+(`-DBOARD=MURM2_W`, ...; the radio is not used) - not built until MURR has the
+module as a board modifier. Pin maps are pico-speccy's (`cmake/boards.cmake`).
 
 ## Video modes
 
@@ -66,6 +68,8 @@ after 15 s):
 
 Video > Picture > Scanlines (Light, Dark) darkens every other output line, as on a
 CRT; interlaced screens are left alone.
+Video > Picture > CRT filter adds a tube's colours and its phosphor stripes (Soft,
+Medium, Strong) or a finer aperture grille; with Scanlines the two make a dot mask.
 
 The Amiga makes 50 frames a second; a 60 Hz mode shows them with a little
 judder. A 50 Hz mode is the smooth one, if the display takes it. The menu
@@ -86,7 +90,7 @@ describes each mode beside the list.
 
 The folder was `/amiga` before: a card with `/amiga` and no `/pico-amiga` has it renamed at the next boot (the settings' paths follow).
 
-A CD image (`.iso`, `.cue`) opened with Win+F5 or Devices > CD drive runs on the CD32: the machine is switched to it when it is another. The CD32 has no floppy drive: Devices > Floppy drives is not there, and a disk left in DF0 waits for the next floppy machine. The pad (port 2): a NES / SNES pad or a USB / XInput one, each control given its action in Devices > Input > Pad buttons (A red - the joystick's fire on every machine, B blue - the second fire button, X green, Y yellow, the shoulders reverse / forward, Start play); Devices > Input > Keyboard keys gives the same actions to keys (the cursor keys, Left Ctrl red, Right Ctrl blue by default), used while Keyboard as joystick is on (Win+J). Keyboard as mouse (Win+M, Devices > Input) moves the port 1 mouse with the keypad: 8 2 4 6 and the diagonals 7 9 1 3, faster the longer they are held; 0 and 5 the left button, . and Enter the right one.
+A CD image (`.iso`, `.cue`) opened with Win+F5 or Devices > CD drive runs on the CD32: the machine is switched to it when it is another. The CD32 has no floppy drive: Devices > Floppy drives is not there, and a disk left in DF0 waits for the next floppy machine. The pad (port 2): a NES / SNES pad or a USB / XInput one, each control given its action in Devices > Input > Pad buttons (A red - the joystick's fire on every machine, B blue - the second fire button, X green, Y yellow, the shoulders reverse / forward, Start play); Devices > Input > Keyboard keys gives the same actions to keys (the cursor keys, Left Ctrl red, Right Ctrl blue by default), used while Keyboard as joystick is on (Win+J). In the menu the pad's A selects and B goes back (as Esc), Start goes to the top. Keyboard as mouse (Win+M, Devices > Input) moves the port 1 mouse with the keypad: 8 2 4 6 and the diagonals 7 9 1 3, faster the longer they are held; 0 and 5 the left button, . and Enter the right one.
 
 A Kickstart picked from the card (Machine > Custom ROM) can have a 512 KB
 `ext.rom` beside it (AROS needs one). An `.m3u` is a list of disk files, one per
@@ -106,7 +110,11 @@ the archive changes. Games that want "other memory" need Machine > A1200 (or
 A600) > Fast RAM (a Zorro II board; 4 MB leaves no room for DMS images).
 
 If the board cannot start, the screen turns one colour and the LED blinks:
-red = no PSRAM, magenta = no ROM and no SD card, blue = no ROM.
+red = no PSRAM answered on any chip select, yellow = a PSRAM answered its ID but
+failed the read-back (wiring; a chip resoldered fixed one), magenta = no ROM and no
+SD card, blue = no ROM. A boot that fails with new Options > Overclock clocks is
+followed by a safe one (252 MHz, flash and PSRAM at 66 MHz or less, with a notice);
+the settings stay as they were.
 
 ## Keys
 
@@ -118,7 +126,7 @@ F1-F10 are the Amiga's. The rest follow WinUAE and pico-speccy:
 | Ctrl+F12 | pick the disk in DF0 |
 | F11 or Shift+F12 | reset the Amiga |
 | Win+F11 | reboot the board |
-| Win+F2 | warp: as fast as the board goes, without sound (Options > Warp) |
+| Win+F2 | warp: as fast as the board goes, without sound |
 | Win+F5 | open a file: a disk (F5 picks DF0-DF3, F1 shows what is on it, F9 makes a blank ADF), an `.m3u` set or a Kickstart |
 | Win+F8 | performance band, with the drive's track and sector |
 | Win+J | keyboard as joystick: the cursor keys and Ctrl (Devices > Input) |
@@ -126,13 +134,16 @@ F1-F10 are the Amiga's. The rest follow WinUAE and pico-speccy:
 | Win+F1 | system info: board, memory, temperature |
 
 Devices > Input has the cursor keys as a joystick, the mouse speed and buttons.
+Win+F2, Win+J, Win+M and the quick slots say what they did in a line at the top
+of the screen for 1.5 s.
 
 ## Building
 
 Firmware (Pico SDK 2.x and an Arm toolchain):
 
 ```sh
-cmake -B build -DPICO_SDK_PATH=/path/to/pico-sdk -DBOARD=MURM2   # MURM, PICO_PC, PICO_DV, ZERO2, ..._W
+git submodule update --init                                       # external/murr
+cmake -B build -DPICO_SDK_PATH=/path/to/pico-sdk -DBOARD=MURM2   # MURM, PICO_PC, PICO_DV, ZERO2
 cmake --build build -j
 # -> build/m2p2-amiga-0.1.0.uf2
 ```
@@ -182,10 +193,14 @@ src/amiga/     the emulator: platform-independent C11, shared by the firmware an
   gayle.c        the A600's Gayle: ID, IDE port and PCMCIA registers
   ide.c          the A600's IDE hard disks (HDF, virtual RDB for a bare partition)
   akiko.c        the CD32's Akiko: CD drive, NVRAM, chunky-to-planar
-src/pico/      RP2350 firmware: video (HSTX, PIO HDMI, VGA), HDMI audio, PSRAM,
-               clocks, input, disks and DMS, ui/ (the menu, pico-speccy's)
+src/pico/      RP2350 firmware: video (HDMI through MURR: its HSTX scanout or
+               its PIO LUT, with HDMI audio; VGA), input, disks and DMS, ui/ (the
+               menu, pico-speccy's); ld/ the linker fragments MURR's script
+               takes in
 host/          the PC builds (SDL2 firmware, test bench) and the tests
-external/      Musashi (+ generated tables), FatFs, TinyUSB
+external/      Musashi (+ generated tables), TinyUSB, MURR (a submodule:
+               the platform - clocks, PSRAM, heap, linker script, boot guard -,
+               the video drivers, the SD card and FatFs; docs/murr/)
 tools/         code generators, board debugging from VS Code
 docs/PLAN.md   what is missing and in which order
 ```
@@ -221,7 +236,7 @@ Help > About.
 
 GPL-3.0 (see LICENSE), like pico-speccy, whose drivers, menu, PSRAM, clock and
 board code and PC host build this reuses (the PIO TMDS pin format and balanced
-character pairs, `tmds_pair.h`, are pico-speccy's too). Third-party parts keep
+character pairs, now in MURR's `tmds_pair.h`, are pico-speccy's too). Third-party parts keep
 their licences:
 
 | Part | Authors |
@@ -231,9 +246,8 @@ their licences:
 | File system | FatFs, ChaN |
 | SD card driver | Elehobica (BSD-2, via pico-speccy) |
 | USB host | TinyUSB (MIT), Ha Thach; XInput from usb64 (MIT), Ryan Wendland |
-| Keyboard queue | FabGL, Fabrizio Di Vittorio |
 | PS/2, VGA | the Murmulator community |
-| I2S audio | Vincent Mistler (MIT) |
+| Audio output (I2S, PWM, PCM5122, HDMI) | [MURR](https://github.com/rh1tech/murr) (MIT), Mikhail Matveev |
 | HSTX scanout structure | Raspberry Pi pico-examples (BSD-3) |
 | LHA unpacker | written for pico-amiga after LHa (Haruyasu Yoshizaki) and ar002 (Haruhiko Okumura) |
 | WHDLoad (built in when present at build time) | Bert Jahn, see below |

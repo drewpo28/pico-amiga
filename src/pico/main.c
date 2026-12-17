@@ -1,9 +1,16 @@
 // pico-amiga firmware: an Amiga 500 / 500+ on an RP2350 with QSPI PSRAM.
 //
-//   core 0: clocks, PSRAM, SD, input (USB host, PS/2, NES pads), the emulator
-//           (src/amiga), audio (PWM, I2S or PCM5122)
-//   core 1: HDMI scanout (video_hstx.c, or video_pio.c on boards without HSTX
-//           pins), or VGA (video_vga.c) when a VGA ladder is on the display pins
+//   core 0: the platform (MURR: clocks, PSRAM, the heap, the boot guard;
+//           external/murr, docs/murr/drivers.md), SD, input (USB host,
+//           PS/2, NES pads), the emulator (src/amiga), audio (PWM, I2S or PCM5122)
+//   core 1: HDMI scanout (MURR's HSTX driver through video_frank.c, or
+//           video_pio.c on boards without HSTX pins), or VGA (video_vga.c) when a
+//           VGA ladder is on the display pins
+//
+// The boot: MURR's constructor runs the boot guard (3 failed boots in a row
+// enter BOOTSEL; a 16 s watchdog until frank_boot_ok()) and the SRAM heap, nothing
+// board-specific (FRANK_RUNTIME_BOARD: the clock, the flash and PSRAM speeds and
+// the core voltage are the card's settings, applied here), then main() below.
 //
 // PSRAM layout (2 MB minimum):
 //   +0.0 MB  chip RAM 512 KB      +0.5 MB  slow RAM 512 KB ($C00000)
@@ -31,20 +38,23 @@
 // Settings: /.config/pico-amiga/<board>/storage.nvs (app/Config.h).
 //
 // Boot failures paint the screen one colour and blink the LED:
-//   red = no or too little PSRAM, magenta = no ROM and no card, blue = no ROM.
+//   red = no PSRAM answered on any chip select, yellow = a PSRAM answered its
+//   ID but failed the read-back (wiring: a resoldered chip fixed one on M1),
+//   magenta = no ROM and no card, blue = no ROM.
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
 #include "pico/stdlib.h"
-#include "pico/multicore.h"
 #include "hardware/clocks.h"
 #include "hardware/dma.h"
-#include "hardware/structs/sysinfo.h"
+#include "hardware/vreg.h"
+#include "frank/platform.h"
+#ifndef FRANK_HOST                  // the PC build has no MURR video (host/sdl stands in)
+#include "frank/video.h"
+#endif
 #include "ff.h"
 #include "amiga.h"
 #include "audio_out.h"
-#include "clock.h"
-#include "psram.h"
 #include "input.h"
 #include "video.h"
 #include "ui/ui.h"
@@ -54,9 +64,6 @@
 
 #ifndef CPU_MHZ
 #define CPU_MHZ 378
-#endif
-#ifndef BUTTER_PSRAM_GPIO
-#define BUTTER_PSRAM_GPIO 8
 #endif
 #ifndef PWM_PIN0
 #define PWM_PIN0 -1
@@ -73,15 +80,55 @@ static amiga_row_t fb[AMIGA_FB_H];
 
 static FATFS fs;
 
-static bool chip_is_rp2350a(void) { return sysinfo_hw->package_sel & 1u; }
+// ---- the platform's numbers, from the settings (MURR applies them) -------------
+// mV -> the SDK's step (the menu's list; anything else: 1.60 V, the tested one), as
+// the number frank_clocks_apply takes (the PC build's vreg enum is anonymous).
+static unsigned vreg_for(int mv) {
+    static const struct { uint16_t mv; uint8_t v; } k[] = {
+        { 1150, VREG_VOLTAGE_1_15 }, { 1200, VREG_VOLTAGE_1_20 }, { 1250, VREG_VOLTAGE_1_25 },
+        { 1300, VREG_VOLTAGE_1_30 }, { 1350, VREG_VOLTAGE_1_35 }, { 1400, VREG_VOLTAGE_1_40 },
+        { 1500, VREG_VOLTAGE_1_50 }, { 1600, VREG_VOLTAGE_1_60 }, { 1650, VREG_VOLTAGE_1_65 },
+        { 1700, VREG_VOLTAGE_1_70 }, { 1800, VREG_VOLTAGE_1_80 },
+    };
+    for (unsigned i = 0; i < sizeof k / sizeof k[0]; i++) if (k[i].mv == mv) return k[i].v;
+    return VREG_VOLTAGE_1_60;
+}
 
-// Core 1: the scanout, and Denise's rendering (amiga_render_async).  The PIO
-// HDMI back-end never returns from video_start(): its encode loop pumps the
-// renderer between lines itself.
+// The core voltage, clk_sys = `mhz` (252/378/504/540 are the menu's values; 252 if
+// it cannot be reached) and the flash at the fastest SCK = clk_sys / n under
+// `flash_mhz`, with the transition timing MURR knows (platform/clocks.c).
+// Returns the clock applied.
+static int clock_overclock(int mhz, int flash_mhz, int vreg_mv) {
+    if (flash_mhz < 33 || flash_mhz > 133) flash_mhz = 66;
+    const bool ok = frank_clocks_apply((unsigned)mhz, vreg_for(vreg_mv), (unsigned)flash_mhz, -1);
+    const uint32_t sys = clock_get_hz(clk_sys);
+    // clk_peri (the UART, I2C and the SD card's SPI): the SDK leaves it at 150 MHz
+    // at most (126 from 252 / 378 / 504); ours goes to 300 (252 at 504 and 252, 189
+    // at 378), where the SPI's even dividers reach 42 / 47.25 MHz for a card in high
+    // speed (docs/murr/drivers.md: the SD item).  dbg_uart_reclock() and the SD
+    // driver re-derive their rates from it.
+    const uint32_t div = (sys + 300000000u - 1u) / 300000000u;
+    clock_configure_int_divider(clk_peri, 0, CLOCKS_CLK_PERI_CTRL_AUXSRC_VALUE_CLK_SYS, sys, div);
+    return ok ? mhz : 252;
+}
+
+// Hard ceiling on the PSRAM SCK, whatever the menu says: 135 MHz is the highest
+// hw-proven clock (540 / 4); 168 MHz (504 / 3) failed on pico-speccy, and the SDK's
+// read delay for it (its boards' tuned rxdelay) is not applied to a run-time board.
+#define PSRAM_QMI_SCK_HW_MAX_MHZ PSRAM_SCK_HW_MAX_MHZ   // ui/ui.h, with the rule
+
+// Core 1: the scanout, and Denise's rendering (amiga_render_async).  MURR's
+// LUT HDMI (the PIO boards) builds its lines here, between the renderer's steps
+// (frank_video_pump: a line when the DMA is within three of the last built, else
+// nothing; a no-op on HSTX, whose line IRQ builds).  The old video_pio.c never
+// returns from video_start(): its encode loop pumps the renderer itself.
 static void core1_main(void) {
     video_start(fb);
+    frank_prof_core1_init();         // Debug > PC profiler: this core's sampler (MURR's, idle until asked)
     for (;;) {
-        board_pcprof_core1_poll();   // Debug > PC profiler: this core's SysTick
+#ifndef FRANK_HOST
+        if (frank_video_pump()) continue;   // the LUT's lines (PIO HDMI), ahead of the beam
+#endif
         amiga_render_pump();
     }
 }
@@ -106,6 +153,10 @@ static void led(bool on) {
 }
 
 static void __attribute__((noreturn)) fail(uint16_t colour) {
+    // The board booted; it is the setup that is wrong: not a failed boot to the
+    // boot guard (three would hide this screen behind BOOTSEL), and no watchdog.
+    frank_boot_ok();
+    frank_watchdog_stop();
     amiga_fb_fill(fb, colour);
     for (;;) {
         led(true);  sleep_ms(150);
@@ -114,7 +165,7 @@ static void __attribute__((noreturn)) fail(uint16_t colour) {
     }
 }
 
-// drivers/sdcard: the SPI divider follows clk_sys, re-derived after a clock change.
+// MURR's SD driver (drivers/storage/sd_spi): the SPI divider follows clk_sys, re-derived after a clock change.
 void sdcard_reclock(void);
 extern volatile uint8_t  g_sd_hs_mode;   // 0 default, 0x80 the card has no high speed, 0x81 none passed, else on
 extern volatile uint32_t g_sd_sck_hz;    // the card's SCK now
@@ -143,6 +194,16 @@ int main(void) {
     // default); an Off in the settings takes it back to 25 MHz here, and an On
     // is re-tested at the new clock by sdcard_reclock below.
     if (card) settings_apply_sd();
+    // An overclock the board does not hold hangs or crashes it before the menu
+    // can lower it (the flash has no fall-back: the code itself reads wrong), and
+    // the card would set it again on every boot.  So the boot after a failed one
+    // runs at safe clocks; the one after that tries the card's again.  Two signs
+    // of a failed boot: the card's note of clocks on trial (it survives any reset;
+    // seen on the board, flash at 168 MHz: a lockup in the first flash fetch, and
+    // the reset that followed had cleared the watchdog's scratch), and MURR's boot
+    // guard for clocks that had been good (a watchdog reboot keeps its count).
+    const bool trial_failed = card && settings_clocks_trial_begin();
+    if (trial_failed || board_last_boot_failed()) settings_safe_boot(true);
     BOOT_STEP("card %s; overclock to %d MHz, flash <= %d MHz, %d mV", card ? "ok" : "none",
               settings_cpu_mhz(), settings_flash_mhz(), settings_vreg_mv());
     const int mhz = clock_overclock(settings_cpu_mhz(), settings_flash_mhz(), settings_vreg_mv());
@@ -151,6 +212,7 @@ int main(void) {
     if (dbg_uart_start(settings_dbg_uart()))
         printf("\npico-amiga " PORT_VERSION ": %d MHz, flash <= %d MHz, card %s, flash QE %u\n",
                mhz, settings_flash_mhz(), card ? "ok" : "none", board_flash_qe());
+    if (settings_is_safe_boot()) printf("SAFE BOOT: the last boot failed, the card's overclock is not applied\n");
     // After the log is up: the high speed self-test at the new clock logs its
     // "[SD] high speed" lines (the mount's, at the boot clock, went nowhere).
     if (card) {
@@ -160,32 +222,59 @@ int main(void) {
     }
     // PSRAM first: its bring-up runs QMI direct mode, during which nothing on
     // either core may fetch from flash (core 1 is not started yet, USB is off).
-    // RP2350A carriers wire CS1 to BUTTER_PSRAM_GPIO, RP2350B modules to 47.
-    BOOT_STEP("psram on CS1 GPIO %d (chip %c)", chip_is_rp2350a() ? BUTTER_PSRAM_GPIO : 47, board_chip_package());
-    uint32_t psram = psram_init(chip_is_rp2350a() ? BUTTER_PSRAM_GPIO : 47,
-                                settings_psram_mhz());
-    BOOT_STEP("psram %u KB", (unsigned)(psram / KB));
-    dma_channel_claim(0);            // video_hstx.c / video_pio.c scanout ping-pong
-    dma_channel_claim(1);
+    // The SDK probes the board file's chip selects in its order, skipping the
+    // pins this chip package lacks (the module's pin first, then the carrier's
+    // PSRAM pads). A chip on GPIO 0 takes the UART log's pin on MURM2 / PICO_PC (the
+    // log goes dark from there) and PICO_PC's PS/2 clock (that keyboard is USB then).
+    const int psram_mhz = settings_psram_mhz() < PSRAM_QMI_SCK_HW_MAX_MHZ ? settings_psram_mhz()
+                                                                          : PSRAM_QMI_SCK_HW_MAX_MHZ;
+    BOOT_STEP("psram: CS1 GPIO %u first (chip %c)", frank_psram_cs(), board_chip_package());
+#ifdef DBG_UART_TX_PIN
+    dbg_uart_flush();   // a candidate may be the log's own pin: its bytes out first
+#endif
+    const uint32_t psram = frank_psram_probe((unsigned)psram_mhz);
+    const unsigned psram_cs = frank_psram_cs();
+#ifdef DBG_UART_TX_PIN
+    // a failed probe of the log's pin released it: the log back, unless a chip sits there
+    if (dbg_uart_active() && !(psram && psram_cs == DBG_UART_TX_PIN))
+        dbg_uart_pins();
+#endif
+    BOOT_STEP("psram %u KB on CS1 GPIO %u", (unsigned)(psram / KB), psram_cs);
+    // The platform is up: the SDK's boot log (the reset's cause, the clocks, the
+    // PSRAM, the heap) into ours, its stall watcher on.  The PSRAM stays the
+    // machine's (the layout above), not malloc's: no frank_heap_add_psram().
+    frank_init("pico-amiga", PORT_VERSION);
     video_select();                  // VGA or HDMI on the display pins
     video_set_mode(settings_video_mode(), mhz);
     BOOT_STEP("video %s, mode %d", video_is_vga() ? "VGA" : "HDMI", video_mode());
-    // Core 1's stack in main RAM: the SDK's default puts it in SCRATCH_X, right
-    // under core 0's 4 KB stack (SCRATCH_Y), where a deep menu call on core 0
-    // overwrote it (an .m3u pick crashed core 1).  Now core 0 can spill into
-    // SCRATCH_X.
-    static uint32_t core1_stack[1024];
-    multicore_launch_core1_with_stack(core1_main, core1_stack, sizeof core1_stack);
+    // Core 1 on the SDK's stack in main RAM (FRANK_CORE1_STACK, 4 KB here): the
+    // pico-sdk's default put it in SCRATCH_X, right under core 0's 4 KB stack
+    // (SCRATCH_Y), where a deep menu call on core 0 overwrote it (an .m3u pick
+    // crashed core 1).  Core 0's is the SDK's 8 KB region at the top of RAM.
+    frank_launch_core1(core1_main);
     BOOT_STEP("core 1 started");
     audio_out_pcm5122_present();     // probe before the PS/2 keyboard takes GP2/3 (ZERO2)
     BOOT_STEP("pcm5122 probed");
     input_init();
     BOOT_STEP("input up");
-    printf("psram %u KB (SCK <= %d MHz), video %s\n", (unsigned)(psram / KB), settings_psram_mhz(),
+    // This boot counts as good from here (before the ROM and the disks: a bad one
+    // of those is the card's fault, not a reason for BOOTSEL), and no watchdog
+    // from here on: the menu, a DMS unpacked, an LhA extracted run longer than
+    // one allows and have nowhere to feed it.
+    frank_boot_ok();
+    frank_watchdog_stop();
+    if (card) settings_clocks_trial_end();   // these clocks boot: no note for them next time
+    printf("psram %u KB (SCK <= %d MHz), video %s\n", (unsigned)(psram / KB), psram_mhz,
            video_is_vga() ? "VGA" : "HDMI");
-    dbg_uart_pump();
-    if (psram < 2 * MB) fail(0xF00);
-    uint8_t *ps = (uint8_t *)PSRAM_BASE;
+    if (psram < 2 * MB) {
+        // red: nothing answered; yellow: a part answered its ID and failed the read-back
+        uint8_t mf, kgd;
+        const int answered = frank_psram_answered_cs(&mf, &kgd);
+        if (answered >= 0)
+            printf("psram: a part on CS1 GPIO %d answered ID %02X %02X and failed its read-back\n", answered, mf, kgd);
+        fail(answered >= 0 ? 0xFF0 : 0xF00);
+    }
+    uint8_t *ps = (uint8_t *)FRANK_PSRAM_BASE;
 
     amiga_config_t cfg;
     memset(&cfg, 0, sizeof cfg);
@@ -196,7 +285,8 @@ int main(void) {
     // 2 MB PSRAM has no band, and its track comes from the heap.
     const uint32_t chip_area = psram >= 8 * MB ? 2 * MB : 1 * MB;
     uint8_t *const hi = ps + chip_area + 1 * MB;
-    const uint32_t misc = 60 * KB;
+    const uint32_t misc = 80 * KB;
+    _Static_assert(FRANK_PROF_BUFFER_BYTES <= 16 * 1024, "the profiler's 16 KB at hi + 64 KB");
     if (ui_stats_buffer_size() > 16 * KB || AMIGA_TRACK_WORDS * 2 > 16 * KB)
         fail(0xF00);                 // a build error in all but name
     const bool more = psram > chip_area + 1 * MB + misc;
@@ -205,9 +295,10 @@ int main(void) {
     if (!cfg.track) fail(0xF00);
     int16_t *audio_ring = more ? (int16_t *)(hi + 32 * KB) : malloc(AUDIO_FRAMES * 4);
     if (!audio_ring) fail(0xF00);
-    if (more) board_pcprof_mem(hi + 48 * KB);   // Debug > PC profiler's tables (4 KB)
-    if (more) dbg_uart_move_ring(hi + 52 * KB); // Debug > UART log's ring (4 KB), out of the heap
+    if (more) dbg_uart_move_ring(hi + 48 * KB, 8 * KB);   // Debug > UART log's ring (8 KB), out of the heap
     if (more) ui_psram_scratch(hi + 56 * KB);   // the menu's line and labels (4 KB), out of the heap
+    if (more) machine_cd_mem(hi + 60 * KB);     // the CD32's TOC and NVRAM (4 KB), out of the heap
+    if (more) frank_prof_buffer(hi + 64 * KB);  // Debug > PC profiler's samples (16 KB, MURR's)
     machine_init(ps + chip_area, ps + chip_area + 512 * KB, more ? hi + misc : NULL,
                  more ? psram - (chip_area + 1 * MB) - misc : 0, chip_area);
 
@@ -235,6 +326,7 @@ int main(void) {
     printf("%s (%u KB chip, %u KB fast), kickstart %s, audio %s\n", machine_name(), (unsigned)(machine_chip_size() / KB),
            (unsigned)(machine_fast_size() / KB), machine_rom_name(), audio_out_name());
     if (card) ui_video_mode_confirm();
+    ui_safe_boot_notice();
 
     // A frame starts when the scanout is 70% into its picture.  There is one
     // framebuffer: Denise (core 1) paints row r while the scanout reads it, and
@@ -264,8 +356,8 @@ int main(void) {
             }
         }
         if (!warp)
-            while ((int32_t)(video_lines() - next) < 0) { input_poll(); dbg_uart_pump(); }
-        dbg_uart_pump();
+            while ((int32_t)(video_lines() - next) < 0) input_poll();
+        dbg_uart_poll();
         // A slow frame simply runs late (the next starts at once, back on the
         // grid); more than a frame late, the grid moves on.
         const uint32_t late = warp ? 0 : video_lines() - next;

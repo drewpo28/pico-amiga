@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "UiStage.h"
+#include "ui.h"
 #include "amiga.h"
 #include "machine.h"
 #include "app/Config.h"
@@ -320,6 +321,17 @@ static int describeOther(uint16_t setting, int32_t v, DescLine* out, int max) {
             n = rule(out, n, max, "twice, the same");
         }
         break;
+    case SET_CRT_FILTER:
+        if (!v) {
+            n = rule(out, n, max, "The picture as it is");
+        } else {
+            n = rule(out, n, max, "A tube's colours and");
+            n = rule(out, n, max, v <= 3 ? "soft phosphor stripes" : "a two-column grille");
+            n = rule(out, n, max, "With Scanlines: a dot");
+            n = rule(out, n, max, "mask. Darker; costs");
+            n = rule(out, n, max, "the video core time");
+        }
+        break;
     case SET_AUDIO_FILTER:
         switch (v) {
         case 0: n = rule(out, n, max, "The A500's on A500,");
@@ -349,9 +361,10 @@ static int describeOther(uint16_t setting, int32_t v, DescLine* out, int max) {
         break;
     case SET_DRIVE_SOUND:
         if (v) {
-            n = rule(out, n, max, "Head steps click, the");
-            n = rule(out, n, max, "motor hums, as the");
-            n = rule(out, n, max, "drive did; silent in warp");
+            n = rule(out, n, max, "Floppy steps click, its");
+            n = rule(out, n, max, "motor hums; a hard");
+            n = rule(out, n, max, "disk's heads tick;");
+            n = rule(out, n, max, "silent in warp");
         } else {
             n = rule(out, n, max, "The drives are silent");
         }
@@ -378,12 +391,6 @@ static int describeOther(uint16_t setting, int32_t v, DescLine* out, int max) {
             n = rule(out, n, max, "Loading at the Amiga's");
             n = rule(out, n, max, "own pace");
         }
-        break;
-    case SET_WARP:
-        n = rule(out, n, max, "As fast as the board");
-        n = rule(out, n, max, "goes, no sound, a few");
-        n = rule(out, n, max, "pictures; Win+F2 toggles");
-        n = sub(out, n, max, "Kept", "until a reboot", DESC_PLAIN);
         break;
     case SET_VGA_COLOUR:
         switch (v) {
@@ -440,12 +447,20 @@ static int describeOther(uint16_t setting, int32_t v, DescLine* out, int max) {
         }
         break;
     case SET_FLASH_FREQ:
-    case SET_PSRAM_FREQ:
+    case SET_PSRAM_FREQ: {
+        // The row is the SCK at the CPU clock set; what is kept is the limit it
+        // came from (UiTree.cpp's sckOptions), and another CPU clock divides anew.
+        char at[24], lim[20];
+        snprintf(at, sizeof at, "At %u MHz CPU", (unsigned)Stage::get(SET_CPU_MHZ));
+        n = rule(out, n, max, at);
+        snprintf(lim, sizeof lim, "<= %d MHz", (int)v);
+        n = sub(out, n, max, "Kept as a limit", lim, DESC_PLAIN);
         n = rule(out, n, max, "Lower it if the board");
         n = rule(out, n, max, "hangs or games crash");
         if (setting == SET_PSRAM_FREQ) n = rule(out, n, max, "(PSRAM: the Amiga RAM)");
         n = sub(out, n, max, "Applies", "after a reboot", DESC_PLAIN);
         break;
+    }
     case SET_CURSOR_JOY:
         if (v) {
             n = rule(out, n, max, "Arrows move joystick 2,");

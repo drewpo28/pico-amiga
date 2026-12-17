@@ -41,6 +41,10 @@
 // ~2.4 kHz tick of 1.5 ms and a ~380 Hz thump of 6 ms; a seek's steps 3 ms apart
 // become the familiar buzz, Kickstart's probing of an empty drive the click
 // every few seconds), and a spinning motor is noise low-passed at ~250 Hz.
+// The hard disk is heard through it too: the heads' move to
+// another cylinder strikes a ~1.3 kHz resonator of 2.5 ms, harder the further
+// they go, 4 ms apart at the least (floppy_sound_hd, ide.c: a file's scattered blocks are the chatter, a
+// long read a soft tick per cylinder).  The CD is silent.
 #include <string.h>
 #include "amiga_int.h"
 
@@ -95,6 +99,7 @@ static int      last_drive = -1;
 static uint8_t  last_sector = 11;        // where the last DMA started (amiga_floppy_status)
 static uint32_t index_lines;
 static bool     snd_step;                // a /STEP pulse not yet heard (floppy_sound)
+static uint16_t snd_hd;                  // the hard disk's heads moved: the strike not yet heard
 
 // ---- MFM --------------------------------------------------------------------
 // Data bits sit in the 0x5555 positions; a clock bit is 1 between two zeros.
@@ -378,11 +383,25 @@ void floppy_status(amiga_floppy_t *st) {
 #define THUMP_IN  300
 #define MOTOR_LP  800                    // the noise's one-pole low-pass, Q14 (~250 Hz)
 #define RING_OUT  (AMIGA_AUDIO_RATE / 25)   // 40 ms after a step its resonators are reset
+// The hard disk: 1.3 kHz, 2.5 ms; a strike of HD_IN (the next cylinder) to
+// HD_IN + HD_FAR (900 cylinders or more) peaks at ~1100 to ~4400.
+#define HD_C1     31257
+#define HD_C2     (-15971)
+#define HD_IN     300
+#define HD_FAR    900
+#define HD_GAP    (AMIGA_AUDIO_RATE / 250)  // 4 ms from a strike to the next: blocks come faster than heads move
 
 static uint8_t  snd_level;               // amiga_set_drive_sound
 static int32_t  tick[2], thump[2];       // the resonators' last two outputs
 static int32_t  motor_lp;
 static uint32_t snd_seed = 0x2545F491u, snd_ring;
+static int32_t  hd[2];
+static uint32_t hd_ring;
+
+void floppy_sound_hd(uint32_t cyls) {
+    const uint16_t in = (uint16_t)(HD_IN + (cyls > HD_FAR ? HD_FAR : cyls));
+    if (in > snd_hd) snd_hd = in;                // of the moves one strike waits for, the longest
+}
 
 void amiga_set_drive_sound(int level) {
     snd_level = (uint8_t)(level < 0 ? 0 : level > 3 ? 3 : level);
@@ -408,6 +427,13 @@ AMIGA_HOT int32_t floppy_sound(void) {
         const int32_t n = (int32_t)(snd_seed >> 16) - 32768;
         motor_lp += ((n - motor_lp) * MOTOR_LP) >> 14;
         y += motor_lp >> 3;
+    }
+    if (snd_hd || hd_ring) {
+        int32_t h = (HD_C1 * hd[0] + HD_C2 * hd[1]) >> 14;
+        if (snd_hd && hd_ring <= RING_OUT - HD_GAP) { h += snd_hd; snd_hd = 0; hd_ring = RING_OUT; }
+        hd[1] = hd[0]; hd[0] = h;
+        y += h;
+        if (--hd_ring == 0) hd[0] = hd[1] = 0;
     }
     return snd_level == 1 ? y >> 1 : snd_level == 3 ? y * 2 : y;
 }

@@ -44,6 +44,7 @@ bool     Config::disk_led     = true;
 bool     Config::frame_skip   = true;
 uint8_t  Config::vga_colour   = 0;
 uint8_t  Config::scanlines    = 0;
+uint8_t  Config::crt_filter   = 0;
 uint8_t  Config::audio_filter = 0;
 uint8_t  Config::stereo_sep   = 100;
 uint8_t  Config::drive_sound  = 0;
@@ -178,6 +179,7 @@ void Config::load() {
     if (volume > 16) volume = 16;
     if (audio_out > 3) audio_out = 0;
     if (max_flash_freq < 33 || max_flash_freq > 166) max_flash_freq = 66;
+    if (max_flash_freq > 133) max_flash_freq = 133;   // 166 left the menu (168 MHz at 504 does not read)
     if (max_psram_freq < 66 || max_psram_freq > 166) max_psram_freq = 166;
     nvs_get_u8 ("machine",       machine,      sts);
     nvs_get_u8 ("a600_chip",     a600_chip,    sts);
@@ -204,7 +206,7 @@ void Config::load() {
     {
         std::string m;
         if (nvs_get_str("joydef", m, sts)) listGet(m, joydef, 14);
-        if (nvs_get_str("joykey", m, sts)) listGet(m, joykey, 12);
+        if (nvs_get_str("joykeys", m, sts)) listGet(m, joykey, 12);
         for (uint8_t& a : joydef) if (a >= JOY_ACTIONS) a = JOY_A_NONE;
     }
     nvs_get_u8 ("df0_disk",      df0_disk,     sts);
@@ -224,6 +226,8 @@ void Config::load() {
     nvs_get_b  ("sd_high_speed", sd_high_speed, sts);
     nvs_get_u8 ("scanlines",     scanlines,    sts);
     if (scanlines > 2) scanlines = 0;
+    nvs_get_u8 ("crt_filter",    crt_filter,   sts);
+    if (crt_filter > 6) crt_filter = 0;
     nvs_get_u8 ("audio_filter",  audio_filter, sts);
     if (audio_filter > 3) audio_filter = 0;
     nvs_get_u8 ("stereo_sep",    stereo_sep,   sts);
@@ -324,7 +328,7 @@ bool Config::save() {
     nvs_set_str(buf, "hdf2_raw",    hdf2_raw.c_str());
     nvs_set_str(buf, "cd",          cd.c_str());
     nvs_set_str(buf, "joydef",      listPut(joydef, 14).c_str());
-    nvs_set_str(buf, "joykey",      listPut(joykey, 12).c_str());
+    nvs_set_str(buf, "joykeys",     listPut(joykey, 12).c_str());
     nvs_set_i(buf, "df0_disk",      df0_disk);
     nvs_set_i(buf, "persist_slot",  persist_slot);
     nvs_set_i(buf, "drives",        drives);
@@ -337,6 +341,7 @@ bool Config::save() {
     nvs_set_i(buf, "vga_colour",    vga_colour);
     nvs_set_b(buf, "sd_high_speed", sd_high_speed);
     nvs_set_i(buf, "scanlines",     scanlines);
+    nvs_set_i(buf, "crt_filter",    crt_filter);
     nvs_set_i(buf, "audio_filter",  audio_filter);
     nvs_set_i(buf, "stereo_sep",    stereo_sep);
     nvs_set_i(buf, "drive_sound",   drive_sound);
@@ -384,3 +389,57 @@ bool Config::loadPendingVideoMode(uint8_t& hdmi_vm, uint8_t& vga_vm) {
 }
 
 void Config::clearPendingVideoMode() { f_unlink(VMODE_PENDING); }
+
+// ---- the clocks on trial -----------------------------------------------------------------
+#define CLOCKS_TRY CONFIG_DIR_BOARD "/clocks_try.nvs"
+#define CLOCKS_OK  CONFIG_DIR_BOARD "/clocks_ok.nvs"
+
+static bool s_clocks_trial;
+
+static void clocks_sig(char* s, size_t n) {
+    snprintf(s, n, "%u,%u,%u,%u", (unsigned)Config::cpu_mhz, (unsigned)Config::vreg_mv,
+             (unsigned)Config::max_flash_freq, (unsigned)Config::max_psram_freq);
+}
+
+static bool clocks_file_is(const char* path, const char* sig) {
+    FIL f;
+    char b[32];
+    UINT got = 0;
+    if (f_open(&f, path, FA_READ) != FR_OK) return false;
+    f_read(&f, b, sizeof b - 1, &got);
+    f_close(&f);
+    b[got] = 0;
+    return !strcmp(b, sig);
+}
+
+static bool clocks_file_write(const char* path, const char* sig) {
+    FIL f;
+    UINT put = 0;
+    if (!mkdir_parents(CONFIG_DIR_BOARD)) return false;
+    if (f_open(&f, path, FA_WRITE | FA_CREATE_ALWAYS) != FR_OK) return false;
+    f_write(&f, sig, (UINT)strlen(sig), &put);
+    return f_close(&f) == FR_OK && put == strlen(sig);
+}
+
+bool Config::clocksTrialBegin() {
+    char sig[32];
+    FILINFO fi;
+    clocks_sig(sig, sizeof sig);
+    s_clocks_trial = false;
+    if (f_stat(CLOCKS_TRY, &fi) == FR_OK) {      // the last boot never took it back
+        f_unlink(CLOCKS_TRY);
+        return true;
+    }
+    if (clocks_file_is(CLOCKS_OK, sig)) return false;   // known good: no writes on a usual boot
+    s_clocks_trial = clocks_file_write(CLOCKS_TRY, sig);
+    return false;
+}
+
+void Config::clocksTrialEnd() {
+    if (!s_clocks_trial) return;
+    s_clocks_trial = false;
+    char sig[32];
+    clocks_sig(sig, sizeof sig);
+    clocks_file_write(CLOCKS_OK, sig);
+    f_unlink(CLOCKS_TRY);
+}

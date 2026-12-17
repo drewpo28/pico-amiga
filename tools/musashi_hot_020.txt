@@ -2,7 +2,7 @@
 # hottest first; tools/musashi_hot.txt is the 68000's list (the handler order).
 # From the bench's handler histograms (--hist, tools/musashi_hist.py --bytes
 # 14750 --elf: as many as fill the overlay window the 68000's set sizes,
-# src/pico/ld/section_extra_post_data.incl - the set's loop, accessors and
+# src/pico/ld/frank_post_bss.ld - the set's loop, accessors and
 # helpers take the rest), each workload normalised to 1 and summed: Roots 2.0
 # (Sanity, 12000 frames), A-Type, Roswell (NFA), RoboCop [f AGA] (4000 each) and
 # the Agony demo under WHDLoad (6000: a 68000 game's instructions - nine in ten

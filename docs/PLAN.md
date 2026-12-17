@@ -346,7 +346,7 @@ Step 4 - Lisa: the picture (host):
       output's depth. A LOCT=1 write changes nothing on screen and is dropped
       before the queue (keeps copper rainbows that write both halves cheap), so
       the low nibbles are kept nowhere and a snapshot restores the 12-bit
-      palette. A wider output (docs/frank-sdk/video-v2.md: XRGB8888 lines on
+      palette. A wider output (docs/murr/video-v2.md: XRGB8888 lines on
       HSTX) would need 24-bit registers and a LOCT path first
 - [x] lut[] / lut_pf[] grow from 64 to 256 entries (+~400 B); the pf value is
       already a byte per pixel. The c2p for 7-8 planes (bytewise tables or the

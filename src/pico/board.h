@@ -21,12 +21,6 @@ uint32_t board_cycles_per_us(void);
 // The XIP cache's hit and access counters since the last call (both cores, flash
 // and PSRAM together: the RP2350 has one cache and one counter pair).
 void     board_xip_counts(uint32_t *hit, uint32_t *acc);
-// PC-sampling profiler of both cores (pico-speccy's PcProf): each core's SysTick
-// at 8 kHz counts the interrupted PC in 64-byte buckets (a 2 KB table per core
-// from the heap while on).  board_pcprof_dump() prints the hottest as "PROF"
-// (core 0) and "PROF1" (core 1) lines and starts over; resolve them with
-// tools/pcprof.py against the same ELF.  Call both from core 0.  Core 1 runs its
-// own tick when its loop polls board_pcprof_core1_poll() (main.c, video_pio.c).
 // Musashi's hot handlers (m68kconf.h): the 68000's and the 68EC020's sets are
 // OVERLAY sections in one SRAM window (src/pico/ld/section_extra_post_data.incl);
 // this copies the set of cpu (AMIGA_CPU_*) in from flash.  Call with the CPU
@@ -35,16 +29,6 @@ void     board_load_cpu_overlay(int cpu);
 // The UART log's "PSRAM" line: what XIP misses cost, measured over 704 KB from
 // ram (cached PSRAM; contents kept).  Before the emulation starts.
 void     board_psram_bench(uint8_t *ram);
-void     board_pcprof_mem(void *psram4k);  // 4 KB of PSRAM for the tables (else the heap)
-bool     board_pcprof(bool on);           // false: no heap for the table
-void     board_pcprof_dump(void);
-extern volatile uint8_t board_pcprof_c1_want;
-void     board_pcprof_core1_apply(void);
-static inline void board_pcprof_core1_poll(void) {
-    static uint8_t have;                  // what this core last applied
-    const uint8_t want = board_pcprof_c1_want;
-    if (want != have) { have = want; board_pcprof_core1_apply(); }
-}
 
 // System info (Win+F1).  The flash's JEDEC ID is read once, by
 // board_flash_probe() first thing in main(): the command leaves XIP and boot2
@@ -55,6 +39,8 @@ uint8_t  board_flash_qe(void);            // Puya QE fix: 0 n/a, 1 was set, 2/3/
 uint32_t board_flash_size(void);          // bytes, from the ID; 0 = unknown
 char     board_chip_package(void);        // 'A' (QFN60) or 'B' (QFN80)
 uint32_t board_cpu_mhz(void);
+bool     board_last_boot_failed(void);     // a hang or a crash before frank_boot_ok(), last boot
+uint32_t board_qmi_sck_khz(unsigned cs);   // the real SCK from the QMI: 0 flash, 1 PSRAM
 int      board_vreg_mv(void);             // core voltage, mV
 int      board_temp_x10(void);            // the chip's sensor (uncalibrated), 0.1 C
 uint32_t board_free_heap(void);           // malloc's free blocks + the heap not yet taken, bytes

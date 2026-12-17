@@ -15,14 +15,16 @@
 #include <string>
 #include <algorithm>
 #include "fatfs/ff.h"
-#include "drivers/input/fabutils.h"   // DIR_MARKER, fabgl::VirtualKey
+#include "frank/vkeys.h"           // vk::VirtualKey
+
+#define DIR_MARKER 0x01        // a directory's record in the browser's lists (was fabutils.h's)
 
 // Sort version: bump to invalidate cached .idx files when sort order changes
 #define SORT_VERSION 1
 
 // Defined in ESPectrum.cpp: last key seen by the keyboard ISR. The qsort below
 // polls it so a long sort of a huge directory can be aborted with F1.
-fabgl::VirtualKey get_last_key_pressed(void);
+vk::VirtualKey get_last_key_pressed(void);
 
 inline size_t sf_name_crc(const std::string& s) {
     size_t res = 0;
@@ -146,8 +148,8 @@ public:
         size_t pn, pm, pl, d, pa, pb, pc, pd = 0;
         int r;
     loop:
-        fabgl::VirtualKey lkp = get_last_key_pressed();
-        if (lkp == fabgl::VirtualKey::VK_F1) return;
+        vk::VirtualKey lkp = get_last_key_pressed();
+        if (lkp == vk::VirtualKey::VK_F1) return;
         size_t swap_cnt = 0;
         if (n < 7) {
             for (pm = ai + 1; pm < ai + n; ++pm) {
@@ -173,8 +175,8 @@ public:
         pc = pd = ai + (n - 1);
 	    for (;;) {
 		    while (pb <= pc && (r = cmp(pb, ai)) <= 0) {
-                fabgl::VirtualKey lkp = get_last_key_pressed();
-                if (lkp == fabgl::VirtualKey::VK_F1) return;
+                vk::VirtualKey lkp = get_last_key_pressed();
+                if (lkp == vk::VirtualKey::VK_F1) return;
 			    if (r == 0) {
 				    swap_cnt = 1;
 				    swap(pa, pb);
@@ -183,8 +185,8 @@ public:
 			    ++pb;
 		    }
 		    while (pb <= pc && (r = cmp(pc, ai)) >= 0) {
-                fabgl::VirtualKey lkp = get_last_key_pressed();
-                if (lkp == fabgl::VirtualKey::VK_F1) return;
+                vk::VirtualKey lkp = get_last_key_pressed();
+                if (lkp == vk::VirtualKey::VK_F1) return;
 			    if (r == 0) {
 				    swap_cnt = 1;
 				    swap(pc, pd);
@@ -202,8 +204,8 @@ public:
 	    if (swap_cnt == 0) {  // Switch to insertion sort
 		    for (pm = ai + 1; pm < ai + n; ++pm)
 			    for (pl = pm; pl > ai && cmp(pl - 1, pl) > 0; --pl) {
-                    fabgl::VirtualKey lkp = get_last_key_pressed();
-                    if (lkp == fabgl::VirtualKey::VK_F1) return;
+                    vk::VirtualKey lkp = get_last_key_pressed();
+                    if (lkp == vk::VirtualKey::VK_F1) return;
 				    swap(pl, pl - 1);
                 }
 		    return;

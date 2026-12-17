@@ -27,6 +27,20 @@
   reboot), `app/Config.*` (settings in pico-speccy's storage.nvs format, at
   /.config/pico-amiga/<board tag>/storage.nvs). Check menu changes on the PC host:
   `PICO_AMIGA_KEYS=150:F12,200:Down,...` presses keys at output frames.
+- Options > Overclock: Flash / PSRAM frequency store a limit (flash 33..133: 166 was
+  168 MHz at 504; PSRAM 66..166, capped at 135); the rows show the SCK it gives at
+  the CPU clock picked in the menu, applied or not (Stage::get; clk_sys / a whole divider,
+  `flash_sck_khz` / `psram_sck_khz` in ui.h = MURR's rules), limits with the same
+  SCK are one row. System info shows the SCKs read from the QMI. The flash has no
+  fall-back (the code itself misreads: at 504 MHz / 168 MHz a lockup in the
+  first flash fetch, seen over SWD 2026-12-16), so the boot after one that never
+  reached `frank_boot_ok()` is a safe boot. Two signs: the card's note of clocks
+  not booted with yet (`Config::clocksTrialBegin/End`: clocks_try.nvs before they
+  are applied, clocks_ok.nvs once up; no writes for a known set), which survives
+  any reset, and MURR's boot-guard count (`board_last_boot_failed`; a reset
+  clears it). Safe: 252 MHz,
+  1.60 V, flash and PSRAM <= 66 MHz through the `settings_*` getters, Config and
+  the card untouched, a notice on the screen (host: `PICO_AMIGA_SAFE_BOOT=1`).
 
 ## Scanlines, the audio output stage, warp
 
@@ -38,16 +52,44 @@
   dim is applied where an entry is encoded, so core 1 builds every picture line
   (twice the line building of PICO_DV while it is on: watch PERF's `enc`); VGA dims
   before its dither tables. The PC host shows it too. Unmeasured on the board.
+- Video > Picture > CRT filter (Config::crt_filter 0..6 -> `video_set_crt`,
+  video_crt.h; live, with Scanlines it reads as a dot mask): pico-speccy's, made
+  by MURR for lines of any format (FRANK_VIDEO_MASK=1). Two parts. The colours:
+  a gamma a channel, a phosphor matrix and a lifted black as three tables of 16
+  words summed a colour (`frank_video_set_colour_mix`; 48 words, no 4096-entry
+  map). The mask: `frank_line_t.mask`, how dark the output columns 1..3 of each
+  four are, in the steps a 4-bit channel has (7/8, 3/4, 1/2) - levels 1..3 a
+  four-column profile, 4..6 a two-column grille. Order: mix, Scanlines' dim,
+  mask. Where the work is done: HSTX builds such a line a pixel at a time
+  without the DMA doubling (`crt_line`), so everything is a table: crt_map (the
+  mix, and a second one with the dimming in), crt_pal (a palette by column,
+  kept while the palette stays; a set for the dimmed lines). The first version
+  did the sums a pixel and lost the picture on m2p2 at 252 MHz (a 720-pixel
+  line is 8600 cycles; the system ran on, no log). Counted under QEMU as
+  m68kbench does (ARM instructions a 720-pixel line): plain x2 with DMA
+  doubling 1.1k, masked RGB444 x2 4.3k, masked PAL8 x1 3.4k (a plain PAL8 x1
+  line is about that too). PIO HDMI encodes a slot's two columns as a pair,
+  keyed by the slot's phase (`tl_m_*`: about two entries a colour); VGA masks
+  before its pin tables. SRAM: 2.9 KB on the PIO boards (heap 8.1..8.4 KB,
+  2026-12-17), 26 KB on m2p2 (heap 16.7 KB). The PC host does the same sums.
+  The LUT's and HSTX's line code are host-tested (MURR's tests, a model of
+  crt_line); the PIO and VGA paths are not timed and not seen on a board.
 - Audio > Filter / Stereo separation / Drive sound (Config::audio_filter,
   stereo_sep, drive_sound -> amiga_set_audio_filter / _stereo_sep /
   _drive_sound, settings_apply_sound): the core's output stage in paula.c, integer
   (Q14) at 31300 Hz; the LED filter follows CIA-A PRA bit 1 (cia_led). Auto =
   the A500's (RC 4.4 kHz + LED) on OCS/ECS, the A1200's (LED only) on AGA. The
-  drive's noise is synthesized in floppy.c (no samples). The bench has `--filter
+  drives' noise is synthesized in floppy.c (no samples): the floppy's steps and
+  motor, the hard disk's heads (ide.c, a block on another cylinder). The CD is silent. The bench has `--filter
   --sep --drive-sound --floppy-speed`.
 - Devices > Floppy drives > Speed (Config::floppy_speed, amiga_set_floppy_speed:
   1/2/4/8, the old FLOPPY_TURBO 4 is the default) and Warp while loading
   (Config::warp_load); Options > Warp and Win+F2 (Config::warp, never saved).
+- The label (`ui_osd_label`, UiStats.cpp): Win+F2, Win+J, Win+M and the quick slots
+  (Alt+Win+F3 / F4) say what they did in one line at the top centre for 1.5 s, over
+  the running Amiga (uiToast stops it). Its pixels follow the band's in the same
+  PSRAM buffer (none on a 2 MB chip: no label) and its rows share the drive icon's
+  overlay range - the core has two.
   main.c's warp: no wait for the grid, amiga_set_audio_mute, a picture drawn only
   when video_frames() moved. Warp while loading needs a disk DMA within 25 Amiga
   frames and the motor on - the motor alone kept IK+'s demo in warp (it leaves it
@@ -166,10 +208,12 @@
   VK_DPAD_*, the rest - X, Y, Z = L, C = R, L2, R2 - as VK_JOY_*; a SNES pad's four
   extra buttons too, input_devices.cpp) an action JOY_A_*: a direction, one of the
   CD32 pad's seven buttons, or none. Config::joykey[12] gives each action a key
-  (a fabgl VK, letters as lower case), used while Keyboard as joystick is on
+  (a VK of frank/vkeys.h, letters as lower case), used while Keyboard as joystick is on
   (Config::CursorAsJoy, Win+J; Ctrl+J before, which reached the Amiga too): such a key no longer reaches the Amiga. input_frame
   ORs both into amiga_joystick (red = fire) and amiga_cd32_pad; off a CD32 blue is
   the second fire button (POTGOR DATRY). Both in storage.nvs as "joydef" /
-  "joykey" lists. Devices > Input > Pad buttons / Keyboard keys are pico-speccy's
+  "joykeys" lists ("joykeys" since the VKs became MURR's, 2026-12: an old "joykey"
+  list is ignored and the defaults come back). Devices > Input > Pad buttons /
+  Keyboard keys are pico-speccy's
   spatial page (cells where the controls are, the cursor moving to the nearest
   cell that way, Test lighting what is held); a key is assigned by pressing it.

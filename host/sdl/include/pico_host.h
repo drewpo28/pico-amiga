@@ -247,6 +247,8 @@ enum clock_index { clk_gpout0 = 0, clk_gpout1, clk_gpout2, clk_gpout3, clk_ref, 
 uint32_t clock_get_hz(enum clock_index clk_index);
 static inline bool clock_configure(enum clock_index c, uint32_t s, uint32_t a, uint32_t f, uint32_t t) { (void)c; (void)s; (void)a; (void)f; (void)t; return true; }
 static inline void clock_configure_undivided(enum clock_index c, uint32_t s, uint32_t a, uint32_t f) { (void)c; (void)s; (void)a; (void)f; }
+#define CLOCKS_CLK_PERI_CTRL_AUXSRC_VALUE_CLK_SYS 0
+static inline void clock_configure_int_divider(enum clock_index c, uint32_t s, uint32_t a, uint32_t f, uint32_t d) { (void)c; (void)s; (void)a; (void)f; (void)d; }
 static inline void clock_stop(enum clock_index c) { (void)c; }
 static inline void clock_gpio_init(uint g, uint s, float d) { (void)g; (void)s; (void)d; }
 bool set_sys_clock_khz(uint32_t freq_khz, bool required);

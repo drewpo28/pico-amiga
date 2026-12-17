@@ -145,7 +145,7 @@ static bool     spl_dirty;                  // spl[] is stale: compose before th
 // pair), or per lowres pixel - the output stage reads pf_o[x] in a lowres line
 // and pf_o[2 x], pf_o[2 x + 1] in a hires one.  Doubling lowres pixels into the
 // hires layout was a third of core 1's time on an 8-plane AGA screen.
-static uint8_t  pf_ring[PF_RING][PF_SIZE];
+static uint8_t  pf_ring[PF_RING][PF_SIZE] AMIGA_SCRATCH_X;   // 4 KB: SCRATCH_X on the board
 static uint8_t  pf_written[PF_RING];        // the slot holds plane bits since its last clear
 static uint8_t *pf_f = pf_ring[0], *pf_o = pf_ring[0];
 static uint8_t  spl[SPL_SIZE];

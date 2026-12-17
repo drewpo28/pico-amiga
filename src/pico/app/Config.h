@@ -26,11 +26,11 @@ public:
     static uint16_t cpu_mhz;        // 252 / 378 / 504 / 540 (540: vreg_mv forced to 1800)
     static uint16_t vreg_mv;        // Options > Overclock > Core voltage, mV (storage.nvs
                                     //   vreq_voltage "1_60", pico-speccy's key and format)
-    static uint16_t max_flash_freq; // flash SCK limit, MHz (default 66)
+    static uint16_t max_flash_freq; // flash SCK limit, MHz (default 66, at most 133)
     static uint16_t max_psram_freq; // PSRAM SCK limit, MHz (default 166; 135 is the cap)
     static uint8_t  audio_out;      // 0 auto (I2S or PWM), 1 PWM, 2 I2S, 3 HDMI only (audio_out.c)
     static bool     dbg_uart;       // Debug > UART log (dbg_uart.c)
-    static bool     pcprof;         // Debug > PC profiler (board_pcprof; never saved)
+    static bool     pcprof;         // Debug > PC profiler (perf_prof_set; never saved)
     // Sound
     static uint8_t  volume;         // 0..16 (16 = full scale)
     static uint8_t  audio_filter;   // Audio > Filter: 0 auto (by machine), 1 A500, 2 A1200, 3 off (amiga_set_audio_filter)
@@ -47,6 +47,7 @@ public:
     static bool     disk_led;       // Video > Picture > Drive icon (UiStats.cpp)
     static bool     frame_skip;     // Video > Picture > Skip frames when late (main.c, amiga_set_render_skip)
     static uint8_t  vga_colour;     // Video > Output > Colour on VGA: 0 Bayer 2x2, 1 checkerboard, 2 solid, 3 Bayer 4x4 (vga_set_colour)
+    static uint8_t  crt_filter;     // Video > Picture > CRT filter: 0 off, 1..3 soft..strong, 4..6 grille (video_crt.h)
     static uint8_t  scanlines;      // Video > Picture > Scanlines: 0 off, 1 light, 2 dark (video_scanlines)
 
     // Machine (machine.cpp)
@@ -56,7 +57,7 @@ public:
     static std::string hdf2;        // the IDE slave's image and SD window, as hdf / hdf_raw
     static std::string hdf2_raw;
     static uint8_t  joydef[14];     // the pad's map: joymap.h JOY_A_* per JOY_S_* control
-    static uint16_t joykey[12];     // the keyboard's: a fabgl virtual key per JOY_A_* action (0 none)
+    static uint16_t joykey[12];     // the keyboard's: a VK (frank/vkeys.h) per JOY_A_* action (0 none); "joykeys" on the card
     static std::string cd;          // the CD32's disc: an .iso or .cue (card path), "" = none
     static uint8_t  a600_chip;      // the A600's chip RAM in MB: 1, or 2 (an A601; 8 MB PSRAM)
     static bool     sd_high_speed;  // Options > Overclock > SD card high speed: CMD6, SCK up to 50 MHz behind a CRC self-test (PIO and hardware SPI); default on
@@ -84,6 +85,14 @@ public:
     static void savePendingVideoMode();
     static bool loadPendingVideoMode(uint8_t& hdmi_vm, uint8_t& vga_vm);
     static void clearPendingVideoMode();
+    // The clocks on trial (Options > Overclock): a set the board has not booted
+    // with yet is noted in clocks_try.nvs before it is applied and moved to
+    // clocks_ok.nvs once the boot is up.  A boot that finds the note is the one
+    // after a boot those clocks broke, whatever reset or power cycle came between
+    // (the watchdog's scratch does not survive them): Begin returns true, for a
+    // safe boot, and drops the note, so the boot after that tries again.
+    static bool clocksTrialBegin();
+    static void clocksTrialEnd();
     static bool loaded;             // storage.nvs was read (or written) this session
 };
 

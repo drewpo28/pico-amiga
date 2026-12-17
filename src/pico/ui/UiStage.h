@@ -71,7 +71,7 @@ enum SettingFlags : uint16_t {
     X(SET_A600_CHIP,   AC_LIVE, 0,                             get_a600chip,  put_a600chip,  hook_a600chip) \
     /* retired (was Debug > A1200 load test; the bench's --load-test has it) */ \
     X(SET_LOAD_TEST,   AC_PURE, 0,                             get_retired,   put_retired,   nullptr) \
-    /* Debug > PC profiler: board_pcprof, this session only */ \
+    /* Debug > PC profiler: perf_prof_set (MURR's sampler), this session only */ \
     X(SET_PCPROF,      AC_LIVE, 0,                             get_pcprof,    put_pcprof,    hook_pcprof) \
     /* Machine > A1200 > Chip bus waits: amiga_set_chip_bus */ \
     X(SET_CHIP_BUS,    AC_LIVE, 0,                             get_chipbus,   put_chipbus,   hook_chipbus) \
@@ -92,9 +92,10 @@ enum SettingFlags : uint16_t {
     /* Devices > Floppy drives > Speed, Warp while loading; Options > Warp (session only) */ \
     X(SET_FLOPPY_SPEED, AC_LIVE, 0,                            get_flspeed,   put_flspeed,   hook_sound) \
     X(SET_WARP_LOAD,   AC_PURE, 0,                             get_warpload,  put_warpload,  nullptr) \
-    X(SET_WARP,        AC_PURE, 0,                             get_warp,      put_warp,      nullptr) \
     /* Devices > Input > Keyboard as mouse (Win+M): input.cpp reads it every frame */ \
-    X(SET_KEY_MOUSE,   AC_PURE, 0,                             get_keymouse,  put_keymouse,  nullptr)
+    X(SET_KEY_MOUSE,   AC_PURE, 0,                             get_keymouse,  put_keymouse,  nullptr) \
+    /* Video > Picture > CRT filter: video_set_crt, live */ \
+    X(SET_CRT_FILTER,  AC_LIVE, F_PREVIEW,                     get_crtfilter, put_crtfilter, hook_hpos)
 
 #define NM_X_ENUM(id, cls, flags, g, p, h) id,
 enum SettingId : uint16_t {

@@ -25,6 +25,7 @@
 #include "UiGfx.h"
 #include "app/Config.h"
 #include "snapshot.h"
+#include "ui.h"                 // ui_osd_label
 
 namespace nm {
 
@@ -183,18 +184,21 @@ void runQuickSnap(bool save) {
     const int slot = Config::persist_slot;
     const std::string name = slotName(slot);
     char msg[48];
+    bool done = false;                  // said over the running picture (ui_osd_label)
     if (save) {
         if (saveSlot(slot, name.empty() ? Snap::defaultName() : name == "\x01" ? "" : name)) {
             snprintf(msg, sizeof msg, "Saved to slot #%02d", slot);
-            uiToast(msg, false, 1000);
+            done = true;
         }
     } else if (name.empty()) {
         snprintf(msg, sizeof msg, "Slot #%02d is empty", slot);
         uiToast(msg, true, 1200);
-    } else {
-        snapLoadPath(Snap::slotPath(slot));
+    } else if (snapLoadPath(Snap::slotPath(slot))) {
+        snprintf(msg, sizeof msg, "Loaded slot #%02d", slot);
+        done = true;
     }
     gfxEnd();
+    if (done) ui_osd_label(msg);
 }
 
 } // namespace nm

@@ -42,7 +42,7 @@ schemes rather than rewriting. Details that only some tasks need are in docs/not
   writes must stay cheap (a repeat is dropped, an entry is patched, no rebuild).
 - Snapshots (`src/amiga/state.c`): a module's new field goes at the END of its
   `*_state()`; older snapshots read it as 0.
-- `src/pico/drivers/` and `src/pico/ui/` are pico-speccy's; local changes are
+- `src/pico/ui/` is pico-speccy's menu; local changes are
   marked `PICO-AMIGA:`. The menu tree is ours (`UiTree.cpp`, `UiStage.h` X-table:
   append only, `app/Config.*`). Boards and pins: `cmake/boards.cmake`.
 - Before a performance or driver change, look at how pico-speccy solved it.
@@ -54,9 +54,10 @@ schemes rather than rewriting. Details that only some tasks need are in docs/not
 VS Code Cortex-Debug with pico-speccy's `picospec-tools` extension: Ctrl+Alt+S
 screenshot (`tools/screenshot.gdb` + `fb2png.py` -> /tmp/pico-amiga_screen.png),
 Ctrl+Alt+M memory dump (`memdump.gdb` + `memdump.py` -> /tmp/pico-amiga_dump.log).
-The cores are separate GDB threads. Debug > UART log prints the PERF line;
-Debug > PC profiler adds PROF (core 0) and PROF1 (core 1) lines, resolved with
-`tools/pcprof.py LOG ELF [--core 1]` against the same ELF.
+The cores are separate GDB threads. Debug > UART log prints the PERF line and
+is MURR's console (`~C help~`, `~BOOT~` on the RX pin, DBG_UART_RX_PIN);
+Debug > PC profiler dumps core 0, then core 1 ("PROF core N", PROF BEGIN..END),
+resolved with `tools/pcprof.py LOG ELF [--core 1]` against the same ELF.
 
 ## Where the details are
 

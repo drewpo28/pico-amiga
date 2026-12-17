@@ -9,6 +9,7 @@ endif()
 
 set(ROOT ${CMAKE_CURRENT_LIST_DIR}/..)
 include(${ROOT}/cmake/amiga_core.cmake)
+include(${ROOT}/cmake/fatfs.cmake)
 # The bench's counters (amiga_status_t: instructions, accesses), host only.
 target_compile_definitions(amiga_core PUBLIC AMIGA_STATS=1 AMIGA_LOAD_TEST=1)   # and --load-test's two more planes
 
@@ -27,16 +28,6 @@ add_executable(m68kdis tools/m68kdis.c ${ROOT}/external/musashi/m68kdasm.c)
 target_include_directories(m68kdis PRIVATE ${ROOT}/external/musashi ${ROOT}/external/musashi/gen)
 target_compile_options(m68kdis PRIVATE -w)
 
-# PIO TMDS word tables (src/pico/tmds_pio.h is plain C), decoded like a receiver would.
-add_executable(tmds_test tests/tmds_test.c ${ROOT}/src/pico/video_modes.c)
-target_include_directories(tmds_test PRIVATE ${ROOT}/src/pico ${ROOT}/src/amiga)
-target_compile_options(tmds_test PRIVATE -Wall -Wextra)
-# The same checks on ZERO2's pin order (the lanes reversed, P/N pairs).
-add_executable(tmds_test_zero2 tests/tmds_test.c ${ROOT}/src/pico/video_modes.c)
-target_include_directories(tmds_test_zero2 PRIVATE ${ROOT}/src/pico ${ROOT}/src/amiga)
-target_compile_definitions(tmds_test_zero2 PRIVATE ZERO2=1)
-target_compile_options(tmds_test_zero2 PRIVATE -Wall -Wextra)
-
 # ---- pico-amiga: the firmware on a PC (SDL2), like the UF2 ------------------------
 # src/pico/main.c and the input funnel built against host stand-ins for the Pico SDK
 # (host/sdl/include) and the board drivers (host/sdl/*.cpp); see host/sdl/host_main.cpp.
@@ -49,7 +40,7 @@ if(SDL2_FOUND)
     set(CMAKE_CXX_STANDARD 17)
     set(SDL_DIR ${CMAKE_CURRENT_LIST_DIR}/sdl)
     # HID_KEY_* usage ids from TinyUSB's hid.h, so the PC and the board share them.
-    file(STRINGS ${ROOT}/external/tinyusb/src/class/hid/hid.h HID_KEY_LINES REGEX "^#define HID_KEY_")
+    file(STRINGS ${ROOT}/external/murr/drivers/input/tinyusb/src/class/hid/hid.h HID_KEY_LINES REGEX "^#define HID_KEY_")
     string(REPLACE ";" "\n" HID_KEY_TEXT "${HID_KEY_LINES}")
     file(WRITE ${CMAKE_BINARY_DIR}/gen/host_hid_keys.h "#pragma once\n${HID_KEY_TEXT}\n")
 
@@ -66,8 +57,7 @@ if(SDL2_FOUND)
         ${ROOT}/src/pico/roms.c
         ${ROOT}/src/pico/perf_log.c
         ${ROOT}/src/pico/video_modes.c
-        ${ROOT}/src/pico/drivers/input/keyboard.cpp
-        ${ROOT}/src/pico/drivers/input/codepages.cpp
+        ${ROOT}/external/murr/drivers/input/vkeys.c
         ${ROOT}/src/pico/app/Config.cpp
         ${ROOT}/src/pico/ui/UiNav.cpp
         ${ROOT}/src/pico/ui/UiRender.cpp
@@ -96,11 +86,13 @@ if(SDL2_FOUND)
     amiga_builtin_roms(pico-amiga)
     target_include_directories(pico-amiga PRIVATE
         ${SDL_DIR}/include ${SDL_DIR} ${CMAKE_BINARY_DIR}/gen
-        ${ROOT}/src/pico ${ROOT}/src/pico/ui ${ROOT}/src/pico/drivers ${ROOT}/src/pico/drivers/input
-        ${ROOT}/external ${ROOT}/external/fatfs
+        ${ROOT}/src/pico ${ROOT}/src/pico/ui
+        ${ROOT}/external ${AMIGA_FATFS_DIR} ${AMIGA_FATFS_DIR}/..   # ff.h, and "fatfs/ff.h" as pico-speccy writes it
+        ${ROOT}/external/murr/platform/include   # frank/platform.h: the stand-ins are host_drivers.cpp's
+        ${ROOT}/external/murr/drivers/input/include   # frank/vkeys.h (vkeys.c is plain C, built here)
         ${SDL2_INCLUDE_DIRS})
-    # -ffunction-sections / --gc-sections as in the firmware link: pico-speccy's
-    # fabgl Keyboard declares methods nothing calls and nothing defines.
+    target_compile_definitions(pico-amiga PRIVATE FRANK_HOST=1 ${AMIGA_FATFS_DEFS})
+    # -ffunction-sections / --gc-sections as in the firmware link.
     target_compile_options(pico-amiga PRIVATE
         -include ${SDL_DIR}/host_config.h -w -fno-strict-aliasing -ffunction-sections -fdata-sections)
     target_link_options(pico-amiga PRIVATE -Wl,--gc-sections)

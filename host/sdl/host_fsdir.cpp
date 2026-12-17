@@ -1,5 +1,5 @@
-// Directory listing for host_fatfs.cpp. A separate file because FatFs and POSIX both
-// define a type called DIR, so ff.h and <dirent.h> cannot meet in one translation unit.
+// Directory listing for host_fatfs.cpp, in a file of its own: ff.h and <dirent.h> are
+// kept apart (FatFs's directory type was DIR, as POSIX's is; MURR's ff.h has FFDIR).
 #include <dirent.h>
 #include <sys/stat.h>
 #include "host_posix.h"

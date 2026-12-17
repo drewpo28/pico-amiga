@@ -8,14 +8,36 @@
 #include "ui/ui.h"
 #include "audio_out.h"
 #include "video.h"
-#include "hdmi_audio.h"
+#include "frank/platform.h"
 
-// The QMI SCK a limit gives: clk_sys over the smallest whole divider that keeps
-// under it, never below 2 (clock.c / psram.c).
-static unsigned sck(unsigned mhz, unsigned limit) {
-    unsigned d = (mhz + limit - 1) / limit;
-    if (d < 2) d = 2;
-    return mhz / d;
+// Debug > PC profiler: MURR's sampler (frank_prof_*: 4096 PCs every 200 us,
+// jittered), core 0 and core 1 in turn, each run printed after "PROF core N" as
+// PROF BEGIN .. PROF END (37 KB: the log's ring fills and the main loop waits
+// for the wire, ~3 s a run).  tools/pcprof.py sums them by function.
+#define PROF_US 200u
+static bool    prof_want;
+static uint8_t prof_core;           // 0: off, 1: core 0 sampling, 2: core 1
+bool perf_prof_set(bool on) {
+    if (on && !dbg_uart_active()) return false;
+    prof_want = on;
+    if (!on && prof_core) { frank_prof_stop(); prof_core = 0; }
+    return true;
+}
+static void prof_step(void) {
+    if (!prof_want) return;
+    if (!prof_core) {
+        printf("PROF core 0\n");
+        frank_prof_start(PROF_US);
+        prof_core = 1;
+    } else if (frank_prof_dump_if_done()) {
+        if (prof_core == 1) {
+            printf("PROF core 1\n");
+            frank_prof_start_core1(PROF_US);
+            prof_core = 2;
+        } else {
+            prof_core = 0;               // core 0 again at the next line
+        }
+    }
 }
 
 static unsigned thr_min = ~0u, thr_max;
@@ -57,7 +79,7 @@ void perf_log_frame(uint32_t emu_us, bool skipped) {
     c1irq_last = c1irq; c1enc_last = c1enc;
     uint32_t hold, skip, full, starve, qmin;                // audio, this second
     audio_out_counts(&hold, &skip);
-    hdmi_audio_counts(&full, &starve, &qmin);
+    audio_out_ring_counts(&full, &starve, &qmin);
     const uint32_t dh = hold - hold_last, ds = skip - skip_last, df = full - full_last, dst = starve - starve_last;
     hold_last = hold; skip_last = skip; full_last = full; starve_last = starve;
     const uint32_t emu_avg = emu_sum / frames, emu10 = emu_avg / 100;
@@ -76,12 +98,12 @@ void perf_log_frame(uint32_t emu_us, bool skipped) {
            MS(AMIGA_PROF_PAULA), MS(AMIGA_PROF_LINE), MS(AMIGA_PROF_DISK), MS(AMIGA_PROF_OTHER),
            MS(AMIGA_PROF_RWAIT), (unsigned)(irq10 / 10), (unsigned)(irq10 % 10), MS(AMIGA_PROF_CORE1),
            (unsigned)(irq1 / 10), (unsigned)(irq1 % 10), (unsigned)(enc1 / 10), (unsigned)(enc1 % 10),
-           (unsigned)settings_cpu_mhz(), sck((unsigned)settings_cpu_mhz(), (unsigned)settings_flash_mhz()),
-           sck((unsigned)settings_cpu_mhz(), settings_psram_mhz() < 135 ? (unsigned)settings_psram_mhz() : 135u),
+           (unsigned)settings_cpu_mhz(), flash_sck_khz((unsigned)settings_cpu_mhz(), (unsigned)settings_flash_mhz()) / 1000u,
+           psram_sck_khz((unsigned)settings_cpu_mhz(), (unsigned)settings_psram_mhz()) / 1000u,
            (unsigned)late, (unsigned)stall, (unsigned)dh, (unsigned)ds, (unsigned)dst, (unsigned)df, (unsigned)qmin,
            (unsigned)(xacc / nf / 1000), (unsigned)((xacc - xhit) / nf / 1000),
            thr_max ? thr_min : 0u, thr_max);
-    board_pcprof_dump();                                    // Debug > PC profiler's lines, if on
+    prof_step();                                            // Debug > PC profiler, if on
     last = p;
     frames = emu_sum = slow = skips = 0;
     thr_min = ~0u; thr_max = 0;

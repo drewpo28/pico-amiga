@@ -16,6 +16,8 @@ extern "C" {
 // chip_area: the PSRAM from cfg.chip_ram on that chip RAM may take (1 or 2 MB;
 // 2 MB lets the A600 have its A601's: Config::a600_chip).
 void machine_init(uint8_t *rom_buf, uint8_t *ext_buf, uint8_t *dms_area, uint32_t dms_size, uint32_t chip_area);
+// 4 KB for the CD32 out of the SRAM heap (the TOC, the NVRAM): before a disc goes in.
+void machine_cd_mem(void *p);
 // The chip RAM the running model has, and whether this board can give the A600 2 MB.
 uint32_t machine_chip_size(void);
 bool machine_a600_2mb_ok(void);

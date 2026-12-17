@@ -9,6 +9,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: true      # external/murr (MURR, public)
       - name: Install
         run: sudo apt-get update && sudo apt-get install -y cmake ninja-build
       - name: Build host bench
@@ -30,6 +32,8 @@ jobs:
         board: [MURM, MURM2, PICO_PC, PICO_DV, ZERO2]
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: true      # external/murr (MURR, public)
       - name: Install
         run: |
           sudo apt-get update

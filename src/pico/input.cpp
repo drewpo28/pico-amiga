@@ -1,8 +1,8 @@
 // Input: USB HID keyboards, mice, gamepads and XInput pads, PS/2 keyboards and
-// NES/SNES pads, through pico-speccy's drivers (src/pico/drivers/usbhost, input,
-// ps2kbd, nespad) and its funnel: every keyboard becomes HID reports, every
-// report becomes fabgl virtual keys (process_kbd_report / map_key /
-// kbdExtraMapping, taken from pico-speccy's main.cpp), and every pad pushes
+// NES/SNES pads, through MURR's frank_input (input_devices.cpp) and pico-speccy's
+// funnel: every keyboard becomes HID reports, every report becomes virtual keys
+// (MURR's frank/vkeys.h: process_kbd_report / kbdExtraMapping, taken from
+// pico-speccy's main.cpp), and every pad pushes
 // VK_DPAD_* / VK_MENU_* into the same queue.  input_frame() drains that queue
 // into the Amiga once per frame:
 //   - keys -> Amiga raw keycodes (amiga_key); PC keys without an Amiga twin:
@@ -31,10 +31,7 @@
 #include "ui/ui.h"
 #include "input_devices.h"
 #include "joymap.h"
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wsign-compare"      // pico-speccy's headers
-#include "drivers/input/keyboard.h"
-#pragma GCC diagnostic pop
+#include "app/Config.h"              // CursorAsJoy, joykey, joydef
 
 namespace Mouse {
     bool    seen;
@@ -46,7 +43,6 @@ namespace Mouse {
 input_bits_t gamepad1_bits = { false, false, false, false, false, false, false, false };
 input_bits_t gamepad2_bits = { false, false, false, false, false, false, false, false };
 
-static fabgl::Keyboard kbd;
 static volatile bool reset_req;
 volatile bool g_ui_text_entry;          // ui/UiDialog.cpp: a line editor owns the keyboard
 static bool menu_open;
@@ -54,45 +50,47 @@ static bool menu_open;
 // Key repeat for the menu (pico-speccy's repeat_handler and the last_key_pressed
 // bookkeeping in its kbdPushData): only while the menu is open — the Amiga repeats
 // keys itself. F-keys never repeat (one lost key-up would re-open the menu forever).
-static fabgl::VirtualKey last_key_pressed = fabgl::VirtualKey::VK_NONE;
+static vk::VirtualKey last_key_pressed = vk::VirtualKey::VK_NONE;
 static uint32_t tickKbdRep;
 
 // The key last pressed (pico-speccy's helper): SortedFiles.h aborts a long sort on F1.
-fabgl::VirtualKey get_last_key_pressed(void) { return last_key_pressed; }
+vk::VirtualKey get_last_key_pressed(void) { return last_key_pressed; }
 
 void repeat_handler(void) {
-    const fabgl::VirtualKey v = last_key_pressed;
-    if (!menu_open || v == fabgl::VirtualKey::VK_NONE) return;
-    if (v >= fabgl::VirtualKey::VK_F1 && v <= fabgl::VirtualKey::VK_F12) return;
+    const vk::VirtualKey v = last_key_pressed;
+    if (!menu_open || v == vk::VirtualKey::VK_NONE) return;
+    if (v >= vk::VirtualKey::VK_F1 && v <= vk::VirtualKey::VK_F12) return;
     if (tickKbdRep == 0) {
-        if (v == fabgl::VirtualKey::VK_UP) kbd.injectVirtualKey(fabgl::VirtualKey::VK_MENU_UP, true);
-        else if (v == fabgl::VirtualKey::VK_DOWN) kbd.injectVirtualKey(fabgl::VirtualKey::VK_MENU_DOWN, true);
-        kbd.injectVirtualKey(v, true);
+        if (v == vk::VirtualKey::VK_UP) vk::frank_vk_inject(vk::VirtualKey::VK_MENU_UP, true);
+        else if (v == vk::VirtualKey::VK_DOWN) vk::frank_vk_inject(vk::VirtualKey::VK_MENU_DOWN, true);
+        vk::frank_vk_inject(v, true);
     } else if (time_us_32() - tickKbdRep > 500000) {
         tickKbdRep = 0;
     }
 }
 
-void joyPushData(fabgl::VirtualKey virtualKey, bool down) {
-    kbd.injectVirtualKey(virtualKey, down);
+void joyPushData(vk::VirtualKey virtualKey, bool down) {
+    vk::frank_vk_inject(virtualKey, down);
 }
 
-void kbdPushData(fabgl::VirtualKey virtualKey, bool down) {
+void kbdPushData(vk::VirtualKey virtualKey, bool down) {
     if (down) {
         if (last_key_pressed != virtualKey &&
-            last_key_pressed != fabgl::VirtualKey::VK_MENU_UP &&
-            last_key_pressed != fabgl::VirtualKey::VK_MENU_DOWN) {
+            last_key_pressed != vk::VirtualKey::VK_MENU_UP &&
+            last_key_pressed != vk::VirtualKey::VK_MENU_DOWN) {
             last_key_pressed = virtualKey;
             tickKbdRep = time_us_32();
         }
     } else {
-        last_key_pressed = fabgl::VirtualKey::VK_NONE;
+        last_key_pressed = vk::VirtualKey::VK_NONE;
         tickKbdRep = 0;
     }
-    kbd.injectVirtualKey(virtualKey, down);
+    vk::frank_vk_inject(virtualKey, down);
 }
 
 // ---- HID keyboard reports -> virtual keys (pico-speccy main.cpp) --------------------
+// MURR's frank/vkeys.h is the queue: a report's keys become VKs here, the
+// menu's own keys ride along (kbdExtraMapping).
 inline static bool isInReport(hid_keyboard_report_t const *report, const unsigned char keycode) {
     for (unsigned char i: report->keycode) {
         if (i == keycode) {
@@ -102,158 +100,33 @@ inline static bool isInReport(hid_keyboard_report_t const *report, const unsigne
     return false;
 }
 
-static uint8_t pressed_key[256] = { 0 };
-static fabgl::VirtualKey map_key(uint8_t kc) {
-    switch(kc) {
-        case HID_KEY_SPACE: return fabgl::VirtualKey::VK_SPACE;
+// The VK each HID usage is held as (0: not down): MURR's table (frank_vk_from_hid).
+static uint8_t pressed_key[256];       // VK_LAST < 256 (vkeys_test checks it)
+static inline vk::VirtualKey map_key(uint8_t kc) { return vk::frank_vk_from_hid(kc); }
 
-        case HID_KEY_A: return fabgl::VirtualKey::VK_A;
-        case HID_KEY_B: return fabgl::VirtualKey::VK_B;
-        case HID_KEY_C: return fabgl::VirtualKey::VK_C;
-        case HID_KEY_D: return fabgl::VirtualKey::VK_D;
-        case HID_KEY_E: return fabgl::VirtualKey::VK_E;
-        case HID_KEY_F: return fabgl::VirtualKey::VK_F;
-        case HID_KEY_G: return fabgl::VirtualKey::VK_G;
-        case HID_KEY_H: return fabgl::VirtualKey::VK_H;
-        case HID_KEY_I: return fabgl::VirtualKey::VK_I;
-        case HID_KEY_J: return fabgl::VirtualKey::VK_J;
-        case HID_KEY_K: return fabgl::VirtualKey::VK_K;
-        case HID_KEY_L: return fabgl::VirtualKey::VK_L;
-        case HID_KEY_M: return fabgl::VirtualKey::VK_M;
-        case HID_KEY_N: return fabgl::VirtualKey::VK_N;
-        case HID_KEY_O: return fabgl::VirtualKey::VK_O;
-        case HID_KEY_P: return fabgl::VirtualKey::VK_P;
-        case HID_KEY_Q: return fabgl::VirtualKey::VK_Q;
-        case HID_KEY_R: return fabgl::VirtualKey::VK_R;
-        case HID_KEY_S: return fabgl::VirtualKey::VK_S;
-        case HID_KEY_T: return fabgl::VirtualKey::VK_T;
-        case HID_KEY_U: return fabgl::VirtualKey::VK_U;
-        case HID_KEY_V: return fabgl::VirtualKey::VK_V;
-        case HID_KEY_W: return fabgl::VirtualKey::VK_W;
-        case HID_KEY_X: return fabgl::VirtualKey::VK_X;
-        case HID_KEY_Y: return fabgl::VirtualKey::VK_Y;
-        case HID_KEY_Z: return fabgl::VirtualKey::VK_Z;
-
-        case HID_KEY_0: return fabgl::VirtualKey::VK_0;
-        case HID_KEY_1: return fabgl::VirtualKey::VK_1;
-        case HID_KEY_2: return fabgl::VirtualKey::VK_2;
-        case HID_KEY_3: return fabgl::VirtualKey::VK_3;
-        case HID_KEY_4: return fabgl::VirtualKey::VK_4;
-        case HID_KEY_5: return fabgl::VirtualKey::VK_5;
-        case HID_KEY_6: return fabgl::VirtualKey::VK_6;
-        case HID_KEY_7: return fabgl::VirtualKey::VK_7;
-        case HID_KEY_8: return fabgl::VirtualKey::VK_8;
-        case HID_KEY_9: return fabgl::VirtualKey::VK_9;
-
-        case HID_KEY_KEYPAD_0: return fabgl::VirtualKey::VK_KP_0;
-        case HID_KEY_KEYPAD_1: return fabgl::VirtualKey::VK_KP_1;
-        case HID_KEY_KEYPAD_2: return fabgl::VirtualKey::VK_KP_2;
-        case HID_KEY_KEYPAD_3: return fabgl::VirtualKey::VK_KP_3;
-        case HID_KEY_KEYPAD_4: return fabgl::VirtualKey::VK_KP_4;
-        case HID_KEY_KEYPAD_5: return fabgl::VirtualKey::VK_KP_5;
-        case HID_KEY_KEYPAD_6: return fabgl::VirtualKey::VK_KP_6;
-        case HID_KEY_KEYPAD_7: return fabgl::VirtualKey::VK_KP_7;
-        case HID_KEY_KEYPAD_8: return fabgl::VirtualKey::VK_KP_8;
-        case HID_KEY_KEYPAD_9: return fabgl::VirtualKey::VK_KP_9;
-        case HID_KEY_NUM_LOCK: return fabgl::VirtualKey::VK_NUMLOCK;
-        case HID_KEY_KEYPAD_DIVIDE: return fabgl::VirtualKey::VK_KP_DIVIDE;
-        case HID_KEY_KEYPAD_MULTIPLY: return fabgl::VirtualKey::VK_KP_MULTIPLY;
-        case HID_KEY_KEYPAD_SUBTRACT: return fabgl::VirtualKey::VK_KP_MINUS;
-        case HID_KEY_KEYPAD_ADD: return fabgl::VirtualKey::VK_KP_PLUS;
-        case HID_KEY_KEYPAD_ENTER: return fabgl::VirtualKey::VK_KP_ENTER;
-        case HID_KEY_KEYPAD_DECIMAL: return fabgl::VirtualKey::VK_KP_PERIOD;
-
-        case HID_KEY_PRINT_SCREEN: return fabgl::VirtualKey::VK_PRINTSCREEN;
-        case HID_KEY_SCROLL_LOCK: return fabgl::VirtualKey::VK_SCROLLLOCK;
-        case HID_KEY_PAUSE: return fabgl::VirtualKey::VK_PAUSE;
-
-        case HID_KEY_INSERT: return fabgl::VirtualKey::VK_INSERT;
-        case HID_KEY_HOME: return fabgl::VirtualKey::VK_HOME;
-        case HID_KEY_PAGE_UP: return fabgl::VirtualKey::VK_PAGEUP;
-        case HID_KEY_PAGE_DOWN: return fabgl::VirtualKey::VK_PAGEDOWN;
-        case HID_KEY_DELETE: return fabgl::VirtualKey::VK_DELETE;
-        case HID_KEY_END: return fabgl::VirtualKey::VK_END;
-
-        case HID_KEY_F1: return fabgl::VirtualKey::VK_F1;
-        case HID_KEY_F2: return fabgl::VirtualKey::VK_F2;
-        case HID_KEY_F3: return fabgl::VirtualKey::VK_F3;
-        case HID_KEY_F4: return fabgl::VirtualKey::VK_F4;
-        case HID_KEY_F5: return fabgl::VirtualKey::VK_F5;
-        case HID_KEY_F6: return fabgl::VirtualKey::VK_F6;
-        case HID_KEY_F7: return fabgl::VirtualKey::VK_F7;
-        case HID_KEY_F8: return fabgl::VirtualKey::VK_F8;
-        case HID_KEY_F9: return fabgl::VirtualKey::VK_F9;
-        case HID_KEY_F10: return fabgl::VirtualKey::VK_F10;
-        case HID_KEY_F11: return fabgl::VirtualKey::VK_F11;
-        case HID_KEY_F12: return fabgl::VirtualKey::VK_F12;
-
-        case HID_KEY_ALT_LEFT: return fabgl::VirtualKey::VK_LALT;
-        case HID_KEY_ALT_RIGHT: return fabgl::VirtualKey::VK_RALT;
-        case HID_KEY_CONTROL_LEFT: return fabgl::VirtualKey::VK_LCTRL;
-        case HID_KEY_CONTROL_RIGHT: return fabgl::VirtualKey::VK_RCTRL;
-        case HID_KEY_SHIFT_LEFT: return fabgl::VirtualKey::VK_LSHIFT;
-        case HID_KEY_SHIFT_RIGHT: return fabgl::VirtualKey::VK_RSHIFT;
-        case HID_KEY_CAPS_LOCK: return fabgl::VirtualKey::VK_CAPSLOCK;
-
-        case HID_KEY_TAB: return fabgl::VirtualKey::VK_TAB;
-        case HID_KEY_ENTER: return fabgl::VirtualKey::VK_RETURN;
-        case HID_KEY_ESCAPE: return fabgl::VirtualKey::VK_ESCAPE;
-
-        case HID_KEY_GRAVE: return fabgl::VirtualKey::VK_TILDE;
-        case HID_KEY_MINUS: return fabgl::VirtualKey::VK_MINUS;
-        case HID_KEY_EQUAL: return fabgl::VirtualKey::VK_EQUALS;
-        case HID_KEY_BACKSLASH: return fabgl::VirtualKey::VK_BACKSLASH;
-        case HID_KEY_EUROPE_1: return fabgl::VirtualKey::VK_BACKSLASH; // ???
-        case HID_KEY_EUROPE_2: return fabgl::VirtualKey::VK_LESS;        // PICO-AMIGA: <> left of Z
-        case HID_KEY_APPLICATION: return fabgl::VirtualKey::VK_APPLICATION;   // PICO-AMIGA
-        case HID_KEY_BRACKET_LEFT: return fabgl::VirtualKey::VK_LEFTBRACKET;
-        case HID_KEY_BRACKET_RIGHT: return fabgl::VirtualKey::VK_RIGHTBRACKET;
-        case HID_KEY_SEMICOLON: return fabgl::VirtualKey::VK_SEMICOLON;
-        case HID_KEY_APOSTROPHE: return fabgl::VirtualKey::VK_QUOTE;
-        case HID_KEY_COMMA: return fabgl::VirtualKey::VK_COMMA;
-        case HID_KEY_PERIOD: return fabgl::VirtualKey::VK_PERIOD;
-        case HID_KEY_SLASH: return fabgl::VirtualKey::VK_SLASH;
-        case HID_KEY_BACKSPACE: return fabgl::VirtualKey::VK_BACKSPACE;
-
-        case HID_KEY_ARROW_UP: return fabgl::VirtualKey::VK_UP;
-        case HID_KEY_ARROW_DOWN: return fabgl::VirtualKey::VK_DOWN;
-        case HID_KEY_ARROW_LEFT: return fabgl::VirtualKey::VK_LEFT;
-        case HID_KEY_ARROW_RIGHT: return fabgl::VirtualKey::VK_RIGHT;
-
-        case HID_KEY_VOLUME_UP: return fabgl::VirtualKey::VK_VOLUMEUP;
-        case HID_KEY_VOLUME_DOWN: return fabgl::VirtualKey::VK_VOLUMEDOWN;
-        case HID_KEY_MUTE: return fabgl::VirtualKey::VK_VOLUMEMUTE;
- // TODO:
-//        case HID_KEY_GUI_LEFT: return fabgl::VirtualKey::VK_F1;
-//        case HID_KEY_GUI_RIGHT: return fabgl::VirtualKey::VK_F1;
-        default: break;
-    }
-    return fabgl::VirtualKey::VK_NONE;
-}
-
-static void kbdExtraMapping(fabgl::VirtualKey virtualKey, bool pressed) {
+static void kbdExtraMapping(vk::VirtualKey virtualKey, bool pressed) {
     switch(virtualKey) {
-        case fabgl::VirtualKey::VK_HOME: joyPushData(fabgl::VirtualKey::VK_MENU_HOME, pressed); break;
-        case fabgl::VirtualKey::VK_UP: {
-            joyPushData(fabgl::VirtualKey::VK_MENU_UP, pressed);
+        case vk::VirtualKey::VK_HOME: joyPushData(vk::VirtualKey::VK_MENU_HOME, pressed); break;
+        case vk::VirtualKey::VK_UP: {
+            joyPushData(vk::VirtualKey::VK_MENU_UP, pressed);
             break;
         }
-        case fabgl::VirtualKey::VK_DOWN: {
-            joyPushData(fabgl::VirtualKey::VK_MENU_DOWN, pressed);
+        case vk::VirtualKey::VK_DOWN: {
+            joyPushData(vk::VirtualKey::VK_MENU_DOWN, pressed);
             break;
         }
-        case fabgl::VirtualKey::VK_LEFT: {
-            joyPushData(fabgl::VirtualKey::VK_MENU_LEFT, pressed);
+        case vk::VirtualKey::VK_LEFT: {
+            joyPushData(vk::VirtualKey::VK_MENU_LEFT, pressed);
             break;
         }
-        case fabgl::VirtualKey::VK_RIGHT: {
-            joyPushData(fabgl::VirtualKey::VK_MENU_RIGHT, pressed);
+        case vk::VirtualKey::VK_RIGHT: {
+            joyPushData(vk::VirtualKey::VK_MENU_RIGHT, pressed);
             break;
         }
-        case fabgl::VirtualKey::VK_BACKSPACE: joyPushData(fabgl::VirtualKey::VK_MENU_BS, pressed); break;
+        case vk::VirtualKey::VK_BACKSPACE: joyPushData(vk::VirtualKey::VK_MENU_BS, pressed); break;
         // Space doubles as Enter in menus, but inside a line editor it is a character.
-        case fabgl::VirtualKey::VK_SPACE:     if (!g_ui_text_entry) joyPushData(fabgl::VirtualKey::VK_MENU_ENTER, pressed); break;
-        case fabgl::VirtualKey::VK_RETURN:    joyPushData(fabgl::VirtualKey::VK_MENU_ENTER, pressed); break;
+        case vk::VirtualKey::VK_SPACE:     if (!g_ui_text_entry) joyPushData(vk::VirtualKey::VK_MENU_ENTER, pressed); break;
+        case vk::VirtualKey::VK_RETURN:    joyPushData(vk::VirtualKey::VK_MENU_ENTER, pressed); break;
         default: break;
     }
     kbdPushData(virtualKey, pressed);
@@ -261,21 +134,21 @@ static void kbdExtraMapping(fabgl::VirtualKey virtualKey, bool pressed) {
 
 typedef struct mod2key_s {
     hid_keyboard_modifier_bm_t mod;
-    enum fabgl::VirtualKey     key;
+    enum vk::VirtualKey     key;
 } mod2key_t;
 
 static mod2key_t mod2key[] = {
-    { KEYBOARD_MODIFIER_LEFTALT,    fabgl::VirtualKey::VK_LALT },
-    { KEYBOARD_MODIFIER_RIGHTALT,   fabgl::VirtualKey::VK_RALT },
-    { KEYBOARD_MODIFIER_LEFTCTRL,   fabgl::VirtualKey::VK_LCTRL},
-    { KEYBOARD_MODIFIER_RIGHTCTRL,  fabgl::VirtualKey::VK_RCTRL},
-    { KEYBOARD_MODIFIER_RIGHTSHIFT, fabgl::VirtualKey::VK_RSHIFT},
-    { KEYBOARD_MODIFIER_LEFTSHIFT,  fabgl::VirtualKey::VK_LSHIFT},
-    { KEYBOARD_MODIFIER_RIGHTGUI,   fabgl::VirtualKey::VK_RGUI},
-    { KEYBOARD_MODIFIER_LEFTGUI,    fabgl::VirtualKey::VK_LGUI},
+    { KEYBOARD_MODIFIER_LEFTALT,    vk::VirtualKey::VK_LALT },
+    { KEYBOARD_MODIFIER_RIGHTALT,   vk::VirtualKey::VK_RALT },
+    { KEYBOARD_MODIFIER_LEFTCTRL,   vk::VirtualKey::VK_LCTRL},
+    { KEYBOARD_MODIFIER_RIGHTCTRL,  vk::VirtualKey::VK_RCTRL},
+    { KEYBOARD_MODIFIER_RIGHTSHIFT, vk::VirtualKey::VK_RSHIFT},
+    { KEYBOARD_MODIFIER_LEFTSHIFT,  vk::VirtualKey::VK_LSHIFT},
+    { KEYBOARD_MODIFIER_RIGHTGUI,   vk::VirtualKey::VK_RGUI},
+    { KEYBOARD_MODIFIER_LEFTGUI,    vk::VirtualKey::VK_LGUI},
 };
 
-// The one funnel for USB (hid_app.cpp) and PS/2 (Ps2Kbd_Mrmltr) keyboards, and
+// The one funnel for the USB and PS/2 keyboards (input_devices.cpp), and
 // for the SDL keyboard on the PC (host/sdl).
 void process_kbd_report(
     hid_keyboard_report_t const *report,
@@ -304,17 +177,17 @@ void process_kbd_report(
             }
         }
         if (!key_still_pressed) {
-            kbdExtraMapping((fabgl::VirtualKey)pressed_key[pkc], false);
+            kbdExtraMapping((vk::VirtualKey)pressed_key[pkc], false);
             pressed_key[pkc] = 0;
         }
     }
     for (uint8_t kc: report->keycode) {
         if (!kc) continue;
         uint8_t* pk = pressed_key + kc;
-        fabgl::VirtualKey vk = (fabgl::VirtualKey)*pk;
-        if (vk == fabgl::VirtualKey::VK_NONE) { // it was not yet pressed
+        vk::VirtualKey vk = (vk::VirtualKey)*pk;
+        if (vk == vk::VirtualKey::VK_NONE) { // it was not yet pressed
             vk = map_key(kc);
-            if (vk != fabgl::VirtualKey::VK_NONE) {
+            if (vk != vk::VirtualKey::VK_NONE) {
                 *pk = (uint8_t)vk;
                 kbdExtraMapping(vk, true);
             }
@@ -324,8 +197,8 @@ void process_kbd_report(
 
 // ---- virtual keys -> Amiga ----------------------------------------------------------
 #define AK_NONE 0xFF
-static uint8_t vk_to_amiga(fabgl::VirtualKey vk) {
-    using namespace fabgl;
+static uint8_t vk_to_amiga(vk::VirtualKey vk) {
+    using namespace vk;
     if (vk >= VK_A && vk <= VK_Z) {
         static const uint8_t letters[26] = {
             0x20, 0x35, 0x33, 0x22, 0x12, 0x23, 0x24, 0x25, 0x17, 0x26, 0x27, 0x28, 0x37,   // A-M
@@ -417,12 +290,12 @@ const char *const joymap_action_name[JOY_ACTIONS] = {
     "None", "Up", "Down", "Left", "Right", "Red", "Blue", "Green", "Yellow", "Play", "Reverse", "Forward" };
 const char *const joymap_slot_name[JOY_SLOTS] = {
     "Left", "Right", "Up", "Down", "Start", "Select", "A", "B", "C", "X", "Y", "Z", "L2", "R2" };
-static const fabgl::VirtualKey kSlotVk[JOY_SLOTS] = {
-    fabgl::VirtualKey::VK_DPAD_LEFT, fabgl::VirtualKey::VK_DPAD_RIGHT, fabgl::VirtualKey::VK_DPAD_UP,
-    fabgl::VirtualKey::VK_DPAD_DOWN, fabgl::VirtualKey::VK_DPAD_START, fabgl::VirtualKey::VK_DPAD_SELECT,
-    fabgl::VirtualKey::VK_DPAD_FIRE, fabgl::VirtualKey::VK_DPAD_ALTFIRE, fabgl::VirtualKey::VK_JOY_C,
-    fabgl::VirtualKey::VK_JOY_X, fabgl::VirtualKey::VK_JOY_Y, fabgl::VirtualKey::VK_JOY_Z,
-    fabgl::VirtualKey::VK_JOY_L2, fabgl::VirtualKey::VK_JOY_R2 };
+static const vk::VirtualKey kSlotVk[JOY_SLOTS] = {
+    vk::VirtualKey::VK_DPAD_LEFT, vk::VirtualKey::VK_DPAD_RIGHT, vk::VirtualKey::VK_DPAD_UP,
+    vk::VirtualKey::VK_DPAD_DOWN, vk::VirtualKey::VK_DPAD_START, vk::VirtualKey::VK_DPAD_SELECT,
+    vk::VirtualKey::VK_DPAD_FIRE, vk::VirtualKey::VK_DPAD_ALTFIRE, vk::VirtualKey::VK_JOY_C,
+    vk::VirtualKey::VK_JOY_X, vk::VirtualKey::VK_JOY_Y, vk::VirtualKey::VK_JOY_Z,
+    vk::VirtualKey::VK_JOY_L2, vk::VirtualKey::VK_JOY_R2 };
 
 // A is red (fire), B blue, X green, Y yellow - the CD32 pad's diamond on a SNES /
 // XInput one; the shoulders and the triggers reverse and forward; Start play.
@@ -433,43 +306,43 @@ void joymap_pad_defaults(uint8_t out[JOY_SLOTS]) {
 }
 void joymap_key_defaults(uint16_t out[JOY_ACTIONS]) {
     memset(out, 0, JOY_ACTIONS * sizeof out[0]);
-    out[JOY_A_UP] = fabgl::VK_UP; out[JOY_A_DOWN] = fabgl::VK_DOWN;
-    out[JOY_A_LEFT] = fabgl::VK_LEFT; out[JOY_A_RIGHT] = fabgl::VK_RIGHT;
-    out[JOY_A_RED] = fabgl::VK_LCTRL; out[JOY_A_BLUE] = fabgl::VK_RCTRL;
+    out[JOY_A_UP] = vk::VK_UP; out[JOY_A_DOWN] = vk::VK_DOWN;
+    out[JOY_A_LEFT] = vk::VK_LEFT; out[JOY_A_RIGHT] = vk::VK_RIGHT;
+    out[JOY_A_RED] = vk::VK_LCTRL; out[JOY_A_BLUE] = vk::VK_RCTRL;
 }
-bool joymap_slot_down(int slot) { return slot >= 0 && slot < JOY_SLOTS && kbd.isVKDown(kSlotVk[slot]); }
-static bool is_lower(uint16_t vk) { return vk >= fabgl::VK_a && vk <= fabgl::VK_z; }
+bool joymap_slot_down(int slot) { return slot >= 0 && slot < JOY_SLOTS && vk::frank_vk_down(kSlotVk[slot]); }
+static bool is_lower(uint16_t vk) { return vk >= vk::VK_a && vk <= vk::VK_z; }
 bool joymap_key_down(uint16_t vk) {
     if (!vk) return false;
-    if (kbd.isVKDown((fabgl::VirtualKey)vk)) return true;
-    return is_lower(vk) && kbd.isVKDown((fabgl::VirtualKey)(vk - fabgl::VK_a + fabgl::VK_A));
+    if (vk::frank_vk_down((vk::VirtualKey)vk)) return true;
+    return is_lower(vk) && vk::frank_vk_down((vk::VirtualKey)(vk - vk::VK_a + vk::VK_A));
 }
 uint16_t joymap_key_norm(uint16_t vk) {
-    if (vk == fabgl::VK_NONE || vk >= fabgl::VK_JOY_RIGHT) return 0;       // the pad's and the menu's own
-    if (vk >= fabgl::VK_A && vk <= fabgl::VK_Z) return (uint16_t)(vk - fabgl::VK_A + fabgl::VK_a);
+    if (vk == vk::VK_NONE || vk >= vk::VK_JOY_RIGHT) return 0;       // the pad's and the menu's own
+    if (vk >= vk::VK_A && vk <= vk::VK_Z) return (uint16_t)(vk - vk::VK_A + vk::VK_a);
     return vk;
 }
 const char *joymap_key_name(uint16_t vk, char out[16]) {
     static const struct { uint16_t vk; const char *n; } k[] = {
-        { fabgl::VK_SPACE, "Space" }, { fabgl::VK_UP, "Up" }, { fabgl::VK_DOWN, "Down" }, { fabgl::VK_LEFT, "Left" },
-        { fabgl::VK_RIGHT, "Right" }, { fabgl::VK_LCTRL, "Left Ctrl" }, { fabgl::VK_RCTRL, "Right Ctrl" },
-        { fabgl::VK_LSHIFT, "Left Shift" }, { fabgl::VK_RSHIFT, "Right Shift" }, { fabgl::VK_LALT, "Left Alt" },
-        { fabgl::VK_RALT, "Right Alt" }, { fabgl::VK_RETURN, "Enter" }, { fabgl::VK_TAB, "Tab" },
-        { fabgl::VK_BACKSPACE, "Backspace" }, { fabgl::VK_INSERT, "Insert" }, { fabgl::VK_DELETE, "Delete" },
-        { fabgl::VK_HOME, "Home" }, { fabgl::VK_END, "End" }, { fabgl::VK_PAGEUP, "PgUp" }, { fabgl::VK_PAGEDOWN, "PgDn" },
-        { fabgl::VK_CAPSLOCK, "Caps Lock" }, { fabgl::VK_KP_ENTER, "KP Enter" }, { fabgl::VK_KP_PLUS, "KP +" },
-        { fabgl::VK_KP_MINUS, "KP -" }, { fabgl::VK_KP_MULTIPLY, "KP *" }, { fabgl::VK_KP_DIVIDE, "KP /" },
-        { fabgl::VK_KP_PERIOD, "KP ." }, { fabgl::VK_COMMA, "," }, { fabgl::VK_PERIOD, "." }, { fabgl::VK_SLASH, "/" },
-        { fabgl::VK_SEMICOLON, ";" }, { fabgl::VK_QUOTE, "'" }, { fabgl::VK_LEFTBRACKET, "[" },
-        { fabgl::VK_RIGHTBRACKET, "]" }, { fabgl::VK_BACKSLASH, "\\" }, { fabgl::VK_MINUS, "-" }, { fabgl::VK_EQUALS, "=" },
-        { fabgl::VK_GRAVEACCENT, "`" },
+        { vk::VK_SPACE, "Space" }, { vk::VK_UP, "Up" }, { vk::VK_DOWN, "Down" }, { vk::VK_LEFT, "Left" },
+        { vk::VK_RIGHT, "Right" }, { vk::VK_LCTRL, "Left Ctrl" }, { vk::VK_RCTRL, "Right Ctrl" },
+        { vk::VK_LSHIFT, "Left Shift" }, { vk::VK_RSHIFT, "Right Shift" }, { vk::VK_LALT, "Left Alt" },
+        { vk::VK_RALT, "Right Alt" }, { vk::VK_RETURN, "Enter" }, { vk::VK_TAB, "Tab" },
+        { vk::VK_BACKSPACE, "Backspace" }, { vk::VK_INSERT, "Insert" }, { vk::VK_DELETE, "Delete" },
+        { vk::VK_HOME, "Home" }, { vk::VK_END, "End" }, { vk::VK_PAGEUP, "PgUp" }, { vk::VK_PAGEDOWN, "PgDn" },
+        { vk::VK_CAPSLOCK, "Caps Lock" }, { vk::VK_KP_ENTER, "KP Enter" }, { vk::VK_KP_PLUS, "KP +" },
+        { vk::VK_KP_MINUS, "KP -" }, { vk::VK_KP_MULTIPLY, "KP *" }, { vk::VK_KP_DIVIDE, "KP /" },
+        { vk::VK_KP_PERIOD, "KP ." }, { vk::VK_COMMA, "," }, { vk::VK_PERIOD, "." }, { vk::VK_SLASH, "/" },
+        { vk::VK_SEMICOLON, ";" }, { vk::VK_QUOTE, "'" }, { vk::VK_LEFTBRACKET, "[" },
+        { vk::VK_RIGHTBRACKET, "]" }, { vk::VK_BACKSLASH, "\\" }, { vk::VK_MINUS, "-" }, { vk::VK_EQUALS, "=" },
+        { vk::VK_GRAVEACCENT, "`" },
     };
     if (!vk) snprintf(out, 16, "None");
-    else if (is_lower(vk)) snprintf(out, 16, "%c", 'A' + (vk - fabgl::VK_a));
-    else if (vk >= fabgl::VK_A && vk <= fabgl::VK_Z) snprintf(out, 16, "%c", 'A' + (vk - fabgl::VK_A));
-    else if (vk >= fabgl::VK_0 && vk <= fabgl::VK_9) snprintf(out, 16, "%c", '0' + (vk - fabgl::VK_0));
-    else if (vk >= fabgl::VK_KP_0 && vk <= fabgl::VK_KP_9) snprintf(out, 16, "KP %c", '0' + (vk - fabgl::VK_KP_0));
-    else if (vk >= fabgl::VK_F1 && vk <= fabgl::VK_F12) snprintf(out, 16, "F%d", 1 + (vk - fabgl::VK_F1));
+    else if (is_lower(vk)) snprintf(out, 16, "%c", 'A' + (vk - vk::VK_a));
+    else if (vk >= vk::VK_A && vk <= vk::VK_Z) snprintf(out, 16, "%c", 'A' + (vk - vk::VK_A));
+    else if (vk >= vk::VK_0 && vk <= vk::VK_9) snprintf(out, 16, "%c", '0' + (vk - vk::VK_0));
+    else if (vk >= vk::VK_KP_0 && vk <= vk::VK_KP_9) snprintf(out, 16, "KP %c", '0' + (vk - vk::VK_KP_0));
+    else if (vk >= vk::VK_F1 && vk <= vk::VK_F12) snprintf(out, 16, "F%d", 1 + (vk - vk::VK_F1));
     else {
         const char *n = NULL;
         for (const auto &e : k) if (e.vk == vk) n = e.n;
@@ -483,8 +356,8 @@ const char *joymap_key_name(uint16_t vk, char out[16]) {
 // held; 0 and 5 are the left button, . and Enter the right one.  Without NumLock
 // a PS/2 keypad sends its second meaning (KP_UP for 8, ...): both are taken.
 // Such keys do not reach the Amiga while it is on.
-using fabgl::VirtualKey;
-static bool kp_down(VirtualKey a, VirtualKey b) { return kbd.isVKDown(a) || kbd.isVKDown(b); }
+using vk::VirtualKey;
+static bool kp_down(VirtualKey a, VirtualKey b) { return vk::frank_vk_down(a) || vk::frank_vk_down(b); }
 static bool mouse_key(VirtualKey vk) {
     switch (vk) {
     case VirtualKey::VK_KP_0: case VirtualKey::VK_KP_1: case VirtualKey::VK_KP_2: case VirtualKey::VK_KP_3:
@@ -519,11 +392,11 @@ static void keypad_mouse(int *dx, int *dy, bool *lmb, bool *rmb) {
         held = 0;
     }
     *lmb = kp_down(VirtualKey::VK_KP_0, VirtualKey::VK_KP_INSERT) || kp_down(VirtualKey::VK_KP_5, VirtualKey::VK_KP_CENTER);
-    *rmb = kp_down(VirtualKey::VK_KP_PERIOD, VirtualKey::VK_KP_DELETE) || kbd.isVKDown(VirtualKey::VK_KP_ENTER);
+    *rmb = kp_down(VirtualKey::VK_KP_PERIOD, VirtualKey::VK_KP_DELETE) || vk::frank_vk_down(VirtualKey::VK_KP_ENTER);
 }
 
 // A key the map uses while the keyboard is the joystick: the Amiga does not get it.
-static bool joy_key(fabgl::VirtualKey vk) {
+static bool joy_key(vk::VirtualKey vk) {
     const uint16_t n = joymap_key_norm((uint16_t)vk);
     if (!n) return false;
     for (int a = 1; a < JOY_ACTIONS; a++) if (Config::joykey[a] == n) return true;
@@ -531,14 +404,14 @@ static bool joy_key(fabgl::VirtualKey vk) {
 }
 
 void input_frame(void) {
-    fabgl::VirtualKeyItem item;
-    while (kbd.virtualKeyAvailable() && kbd.getNextVirtualKey(&item, 0)) {
+    vk::VirtualKeyItem item;
+    while (vk::frank_vk_available() && vk::frank_vk_next(&item)) {
         // F12 is the emulator's key (as on WinUAE): the menu; with Ctrl the disk
         // browser for DF0, with Shift a reset. F1..F10 belong to the Amiga.
-        if (item.vk == fabgl::VirtualKey::VK_F12) {
+        if (item.vk == vk::VirtualKey::VK_F12) {
             if (!item.down) continue;
-            const bool ctrl  = kbd.isVKDown(fabgl::VirtualKey::VK_LCTRL) || kbd.isVKDown(fabgl::VirtualKey::VK_RCTRL);
-            const bool shift = kbd.isVKDown(fabgl::VirtualKey::VK_LSHIFT) || kbd.isVKDown(fabgl::VirtualKey::VK_RSHIFT);
+            const bool ctrl  = vk::frank_vk_down(vk::VirtualKey::VK_LCTRL) || vk::frank_vk_down(vk::VirtualKey::VK_RCTRL);
+            const bool shift = vk::frank_vk_down(vk::VirtualKey::VK_LSHIFT) || vk::frank_vk_down(vk::VirtualKey::VK_RSHIFT);
             if (shift) { reset_req = true; continue; }
             // The Amiga must not see keys held across the menu (the Ctrl of
             // Ctrl+F12 included): release what it thinks is down, then hand
@@ -548,18 +421,18 @@ void input_frame(void) {
             if (ctrl) nm::runDiskInsert(0);
             else      nm::run();
             menu_open = false;
-            kbd.emptyVirtualKeyQueue();
+            vk::frank_vk_flush();
             continue;
         }
         // F11: reset the Amiga (as Shift+F12); Win+F11: reboot the board, asked.
-        if (item.vk == fabgl::VirtualKey::VK_F11) {
+        if (item.vk == vk::VirtualKey::VK_F11) {
             if (!item.down) continue;
-            if (kbd.isVKDown(fabgl::VirtualKey::VK_LGUI) || kbd.isVKDown(fabgl::VirtualKey::VK_RGUI)) {
+            if (vk::frank_vk_down(vk::VirtualKey::VK_LGUI) || vk::frank_vk_down(vk::VirtualKey::VK_RGUI)) {
                 release_amiga_keys();
                 menu_open = true;
                 nm::runRebootAsk();
                 menu_open = false;
-                kbd.emptyVirtualKeyQueue();
+                vk::frank_vk_flush();
             } else {
                 reset_req = true;
             }
@@ -567,50 +440,56 @@ void input_frame(void) {
         }
         // Win+J: keyboard as joystick, Win+M: keyboard (keypad) as mouse; the
         // letter does not reach the Amiga (Win does: its left Amiga key).
-        if ((item.vk == fabgl::VirtualKey::VK_J || item.vk == fabgl::VirtualKey::VK_M) &&
-            (kbd.isVKDown(fabgl::VirtualKey::VK_LGUI) || kbd.isVKDown(fabgl::VirtualKey::VK_RGUI))) {
+        if ((item.vk == vk::VirtualKey::VK_J || item.vk == vk::VirtualKey::VK_M) &&
+            (vk::frank_vk_down(vk::VirtualKey::VK_LGUI) || vk::frank_vk_down(vk::VirtualKey::VK_RGUI))) {
             if (item.down) {
-                if (item.vk == fabgl::VirtualKey::VK_J) Config::CursorAsJoy = !Config::CursorAsJoy;
-                else                                    Config::KeyAsMouse = !Config::KeyAsMouse;
+                if (item.vk == vk::VirtualKey::VK_J) {
+                    Config::CursorAsJoy = !Config::CursorAsJoy;
+                    ui_osd_label(Config::CursorAsJoy ? "Keyboard joystick on" : "Keyboard joystick off");
+                } else {
+                    Config::KeyAsMouse = !Config::KeyAsMouse;
+                    ui_osd_label(Config::KeyAsMouse ? "Keyboard mouse on" : "Keyboard mouse off");
+                }
             }
             continue;
         }
         // Win+F2: warp on / off (Options > Warp; main.c).
-        if (item.vk == fabgl::VirtualKey::VK_F2 && item.down &&
-            (kbd.isVKDown(fabgl::VirtualKey::VK_LGUI) || kbd.isVKDown(fabgl::VirtualKey::VK_RGUI))) {
+        if (item.vk == vk::VirtualKey::VK_F2 && item.down &&
+            (vk::frank_vk_down(vk::VirtualKey::VK_LGUI) || vk::frank_vk_down(vk::VirtualKey::VK_RGUI))) {
             settings_toggle_warp();
+            ui_osd_label(Config::warp ? "Warp on" : "Warp off");
             continue;
         }
         // Win+F8: the performance band, over the running Amiga.
-        if (item.vk == fabgl::VirtualKey::VK_F8 && item.down &&
-            (kbd.isVKDown(fabgl::VirtualKey::VK_LGUI) || kbd.isVKDown(fabgl::VirtualKey::VK_RGUI))) {
+        if (item.vk == vk::VirtualKey::VK_F8 && item.down &&
+            (vk::frank_vk_down(vk::VirtualKey::VK_LGUI) || vk::frank_vk_down(vk::VirtualKey::VK_RGUI))) {
             ui_stats_toggle();
             continue;
         }
         // Win+F1: the System info page; Win+F5: Open file (the Amiga saw Win as
         // an Amiga key: released).
-        if ((item.vk == fabgl::VirtualKey::VK_F1 || item.vk == fabgl::VirtualKey::VK_F5) && item.down &&
-            (kbd.isVKDown(fabgl::VirtualKey::VK_LGUI) || kbd.isVKDown(fabgl::VirtualKey::VK_RGUI))) {
+        if ((item.vk == vk::VirtualKey::VK_F1 || item.vk == vk::VirtualKey::VK_F5) && item.down &&
+            (vk::frank_vk_down(vk::VirtualKey::VK_LGUI) || vk::frank_vk_down(vk::VirtualKey::VK_RGUI))) {
             release_amiga_keys();
             menu_open = true;
-            if (item.vk == fabgl::VirtualKey::VK_F1) nm::runSysInfo();
+            if (item.vk == vk::VirtualKey::VK_F1) nm::runSysInfo();
             else                                     nm::runOpenFile();
             menu_open = false;
-            kbd.emptyVirtualKeyQueue();
+            vk::frank_vk_flush();
             continue;
         }
         // Win+F3 / Win+F4: Snapshots > Quick slots, Enter loading / saving; with
         // Alt, the current slot at once.
-        if ((item.vk == fabgl::VirtualKey::VK_F3 || item.vk == fabgl::VirtualKey::VK_F4) && item.down &&
-            (kbd.isVKDown(fabgl::VirtualKey::VK_LGUI) || kbd.isVKDown(fabgl::VirtualKey::VK_RGUI))) {
-            const bool alt = kbd.isVKDown(fabgl::VirtualKey::VK_LALT) || kbd.isVKDown(fabgl::VirtualKey::VK_RALT);
-            const bool save = item.vk == fabgl::VirtualKey::VK_F4;
+        if ((item.vk == vk::VirtualKey::VK_F3 || item.vk == vk::VirtualKey::VK_F4) && item.down &&
+            (vk::frank_vk_down(vk::VirtualKey::VK_LGUI) || vk::frank_vk_down(vk::VirtualKey::VK_RGUI))) {
+            const bool alt = vk::frank_vk_down(vk::VirtualKey::VK_LALT) || vk::frank_vk_down(vk::VirtualKey::VK_RALT);
+            const bool save = item.vk == vk::VirtualKey::VK_F4;
             release_amiga_keys();
             menu_open = true;
             if (alt) nm::runQuickSnap(save);
             else     nm::runPersist(save);
             menu_open = false;
-            kbd.emptyVirtualKeyQueue();
+            vk::frank_vk_flush();
             continue;
         }
         if (Config::CursorAsJoy && joy_key(item.vk)) continue;
@@ -622,7 +501,7 @@ void input_frame(void) {
     // Game port 2: the pad's controls through its map, and the keyboard's keys.
     uint32_t act = 0;
     for (int i = 0; i < JOY_SLOTS; i++)
-        if (kbd.isVKDown(kSlotVk[i])) act |= 1u << Config::joydef[i];
+        if (vk::frank_vk_down(kSlotVk[i])) act |= 1u << Config::joydef[i];
     if (Config::CursorAsJoy)
         for (int a = 1; a < JOY_ACTIONS; a++)
             if (joymap_key_down(Config::joykey[a])) act |= 1u << a;
@@ -635,7 +514,7 @@ void input_frame(void) {
                              (on(JOY_A_PLAY) ? AMIGA_PAD_PLAY : 0) | (on(JOY_A_RWD) ? AMIGA_PAD_RWD : 0) |
                              (on(JOY_A_FFW) ? AMIGA_PAD_FFW : 0)));
 
-    // Port 1 mouse: hid_app.cpp accumulates Mouse::x / y (y up-positive).
+    // Port 1 mouse: input_devices.cpp accumulates Mouse::x / y (y up-positive).
     static int32_t last_x, last_y;
     const int32_t x = Mouse::x, y = Mouse::y;
     int kx, ky;
@@ -648,7 +527,7 @@ void input_frame(void) {
 // ---- API ---------------------------------------------------------------------------
 
 void input_init(void) {
-    kbd.begin(true, true, 0, false);
+    vk::frank_vk_set_poll(repeat_me_for_input);   // the menu's waits on the queue keep the devices polled
     input_devices_init();
     if (!Config::loaded) {                       // no card: the maps' defaults
         joymap_pad_defaults(Config::joydef);
@@ -662,9 +541,14 @@ void input_request_reset(void) { reset_req = true; }
 
 // ---- the menu's keyboard (ui/UiPlatform.h) ---------------------------------------
 namespace nm {
-bool uiKeyAvailable() { return kbd.virtualKeyAvailable() != 0; }
-bool uiReadKey(fabgl::VirtualKeyItem* k) { return kbd.getNextVirtualKey(k, 0); }
-fabgl::Keyboard* uiKeyboard() { return &kbd; }
+bool uiKeyAvailable() { return vk::frank_vk_available() != 0; }
+// A pad's B (VK_MENU_BACK) is Esc to every screen: a level up, a dialog cancelled.
+// The emulation never sees it (input_frame drops the menu's own keys).
+bool uiReadKey(vk::VirtualKeyItem* k) {
+    if (!vk::frank_vk_next(k)) return false;
+    if (k->vk == vk::VirtualKey::VK_MENU_BACK) k->vk = vk::VirtualKey::VK_ESCAPE;
+    return true;
+}
 }
 
 bool input_reset_requested(void) {

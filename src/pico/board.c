@@ -14,18 +14,15 @@
 #include "hardware/vreg.h"
 #include "hardware/structs/sysinfo.h"
 #include "hardware/structs/qmi.h"
+#include "hardware/structs/watchdog.h"
 #include "hardware/structs/pads_qspi.h"
 #include "hardware/sync.h"
-#include "hardware/exception.h"
-#include "hardware/structs/systick.h"
-#include "hardware/structs/sio.h"
 #include "hardware/regs/xip.h"
 #include <stdio.h>
 #include <string.h>
 #include "pico/bootrom.h"
 #include <stdlib.h>
-#include <malloc.h>
-#include <unistd.h>
+#include "frank/platform.h"  // frank_sram_free, frank_psram_cs
 
 // connection is possible 00->00 (external pull down)
 static int test_0000_case(uint32_t pin0, uint32_t pin1, int res) {
@@ -68,7 +65,7 @@ static int test_1111_case(uint32_t pin0, uint32_t pin1, int res) {
 
 int board_test_pins(uint32_t pin0, uint32_t pin1) {
     int res = 0;
-    if (pin0 == BUTTER_PSRAM_GPIO || pin1 == BUTTER_PSRAM_GPIO) return res;
+    if (pin0 == frank_psram_cs() || pin1 == frank_psram_cs()) return res;   // the PSRAM's CS1
 #if defined(PICO_DEFAULT_LED_PIN) && PICO_DEFAULT_LED_PIN != 255
     if (pin0 == PICO_DEFAULT_LED_PIN || pin1 == PICO_DEFAULT_LED_PIN) return res;
 #endif
@@ -128,155 +125,12 @@ void board_load_cpu_overlay(int cpu) {
     s_ovl_loaded = cpu;
 }
 
-// ---- XIP cache counters, PC profiler (pico-speccy's PcProf) --------------------------
+// ---- XIP cache counters --------------------------------------------------------------
 void board_xip_counts(uint32_t *hit, uint32_t *acc) {
     volatile uint32_t *h = (volatile uint32_t *)(XIP_CTRL_BASE + XIP_CTR_HIT_OFFSET);
     volatile uint32_t *a = (volatile uint32_t *)(XIP_CTRL_BASE + XIP_CTR_ACC_OFFSET);
     *hit = *h; *acc = *a;
     *h = 0; *a = 0;                  // any write clears
-}
-
-#define PCPROF_HZ    8000u
-#define PCPROF_SLOTS 256u            // power of two
-#define PCPROF_SHIFT 6               // 64-byte buckets
-#define PCPROF_LINES 4               // 14 buckets a line
-// One table per core: [PCPROF_SLOTS] keys, then [PCPROF_SLOTS] counts.  Each core
-// samples its own SysTick (a private peripheral: the registers are per core) into
-// its own table through the shared vector table's handler.
-static uint32_t *volatile s_pkey[2];
-static volatile uint32_t s_ptotal[2], s_plost[2];
-static uint32_t s_phz;
-// Core 1 runs its SysTick itself, when its loop polls board_pcprof_core1_poll():
-// what core 0 asks (0 off, 1 sampling, 2 paused for a dump) and what core 1 has.
-volatile uint8_t board_pcprof_c1_want;
-static volatile uint8_t s_c1_have;
-
-void __not_in_flash_func(pcprof_sample)(const uint32_t *frame) {
-    const uint core = sio_hw->cpuid;
-    uint32_t *const key = s_pkey[core];
-    if (!key) return;
-    uint32_t *const cnt = key + PCPROF_SLOTS;
-    const uint32_t k = (frame[6] >> PCPROF_SHIFT) + 1u;      // + 1: 0 means empty
-    uint32_t h = (k * 2654435761u) >> 24;
-    for (uint32_t i = 0; i < 16; i++, h = (h + 1) & (PCPROF_SLOTS - 1)) {
-        if (key[h] == k) { cnt[h]++; s_ptotal[core]++; return; }
-        if (key[h] == 0) { key[h] = k; cnt[h] = 1; s_ptotal[core]++; return; }
-    }
-    s_plost[core]++;
-}
-
-// The interrupted PC is word 6 of the exception frame, on whichever stack it was.
-void __attribute__((naked)) __not_in_flash_func(pcprof_isr)(void) {
-    __asm volatile(
-        "tst lr, #4      \n"
-        "ite eq          \n"
-        "mrseq r0, msp   \n"
-        "mrsne r0, psp   \n"
-        "b pcprof_sample \n");
-}
-
-// This core's SysTick: off, or ticking at PCPROF_HZ of clk_sys.
-static void pcprof_tick(bool on) {
-    systick_hw->csr = 0;
-    if (!on) return;
-    systick_hw->rvr = s_phz / PCPROF_HZ - 1;
-    systick_hw->cvr = 0;
-    systick_hw->csr = 0x7;           // processor clock, interrupt, enable
-}
-
-static void pcprof_reload(void) {
-    s_phz = clock_get_hz(clk_sys);
-    pcprof_tick(true);
-}
-
-// Core 1 (its loop, once a line or so): follow what core 0 asked.
-void __not_in_flash_func(board_pcprof_core1_apply)(void) {
-    const uint8_t want = board_pcprof_c1_want;
-    pcprof_tick(want == 1);
-    s_c1_have = want;
-}
-
-// Core 0: ask core 1 for `want` and wait for it (its loop polls within a line;
-// 5 ms covers a stalled scanout), true when it got there.
-static bool pcprof_c1_set(uint8_t want) {
-    board_pcprof_c1_want = want;
-    for (int i = 0; i < 5000 && s_c1_have != want; i++) busy_wait_us(1);
-    return s_c1_have == want;
-}
-
-// The tables live in PSRAM when main.c has 4 KB of it for them (2 x 2 KB): the
-// heap is ~16 KB and with the menu open, a hard disk and the UART ring it had no
-// 4 KB left - and the SDK's calloc panics ("Out of memory") rather than fail.
-// A sample is one or two XIP accesses, 160 a frame a core: nothing next to the
-// emulation's 12-35k misses.  Without PSRAM room: the heap, by __real_calloc.
-static uint32_t *s_pmem;
-void board_pcprof_mem(void *psram4k) { s_pmem = (uint32_t *)psram4k; }
-extern void *__real_calloc(size_t, size_t);
-
-bool board_pcprof(bool on) {
-    static bool installed;
-    systick_hw->csr = 0;
-    pcprof_c1_set(0);
-    for (int c = 0; c < 2; c++) {
-        uint32_t *old = s_pkey[c];
-        s_pkey[c] = NULL;
-        if (!s_pmem) free(old);
-    }
-    if (!on) return true;
-    uint32_t *t0, *t1;
-    if (s_pmem) {
-        t0 = s_pmem; t1 = s_pmem + 2 * PCPROF_SLOTS;
-        memset(s_pmem, 0, 4 * PCPROF_SLOTS * sizeof(uint32_t));
-    } else {
-        t0 = (uint32_t *)__real_calloc(2 * PCPROF_SLOTS, sizeof(uint32_t));
-        t1 = (uint32_t *)__real_calloc(2 * PCPROF_SLOTS, sizeof(uint32_t));
-        if (!t0 || !t1) { free(t0); free(t1); return false; }
-    }
-    if (!installed) { exception_set_exclusive_handler(SYSTICK_EXCEPTION, pcprof_isr); installed = true; }
-    for (int c = 0; c < 2; c++) s_ptotal[c] = s_plost[c] = 0;
-    s_pkey[0] = t0;
-    s_pkey[1] = t1;
-    pcprof_reload();
-    const bool c1 = pcprof_c1_set(1);
-    printf("PROF: core 0%s PC sampling at %u Hz, %u-byte buckets\n", c1 ? " and core 1" : "", PCPROF_HZ, 1u << PCPROF_SHIFT);
-    return true;
-}
-
-// The 56 hottest buckets of a core in per mille of its samples, then its table
-// starts over.  Core 0's lines are "PROF" / "PROF+", core 1's "PROF1" / "PROF1+".
-static void pcprof_dump_core(int core) {
-    uint32_t *const key = s_pkey[core];
-    uint32_t *const cnt = key + PCPROF_SLOTS;
-    const uint32_t total = s_ptotal[core], lost = s_plost[core];
-    const char *tag = core ? "PROF1" : "PROF";
-    for (int part = 0; total && part < PCPROF_LINES; part++) {
-        char line[240];
-        int n = part ? snprintf(line, sizeof line, "%s+", tag) : snprintf(line, sizeof line, "%s %u smp:", tag, (unsigned)total);
-        for (int k = 0; k < 14 && n < (int)sizeof line - 20; k++) {
-            uint32_t best = 0, bi = 0;
-            for (uint32_t i = 0; i < PCPROF_SLOTS; i++) if (cnt[i] > best) { best = cnt[i]; bi = i; }
-            if (!best) break;
-            n += snprintf(line + n, sizeof line - n, " %08X:%u",
-                          (unsigned)((key[bi] - 1u) << PCPROF_SHIFT), (unsigned)(best * 1000u / total));
-            cnt[bi] = 0;
-        }
-        if (part == PCPROF_LINES - 1 && lost) snprintf(line + n, sizeof line - n, " lost=%u", (unsigned)lost);
-        printf("%s\n", line);
-    }
-    memset(key, 0, 2 * PCPROF_SLOTS * sizeof(uint32_t));
-    s_ptotal[core] = s_plost[core] = 0;
-}
-
-void board_pcprof_dump(void) {
-    if (!s_pkey[0]) return;
-    systick_hw->csr &= ~0x2u;        // the tick masked while the table is read
-    pcprof_dump_core(0);
-    if (s_c1_have == 1 && pcprof_c1_set(2)) {                 // core 1 paused meanwhile
-        pcprof_dump_core(1);
-        pcprof_c1_set(1);
-    }
-    if (clock_get_hz(clk_sys) != s_phz) pcprof_reload();
-    else systick_hw->csr |= 0x2u;
 }
 
 // ---- PSRAM timing at boot (the UART log's "PSRAM" line) ------------------------------
@@ -485,6 +339,20 @@ uint32_t board_flash_size(void) {
 
 char board_chip_package(void) { return (sysinfo_hw->package_sel & 1u) ? 'A' : 'B'; }
 uint32_t board_cpu_mhz(void) { return clock_get_hz(clk_sys) / 1000000u; }
+// The boot before this one never reached frank_boot_ok(): MURR's boot guard
+// (platform/recovery.c, run from its constructor) keeps BOOT_MAGIC | this boot in
+// progress 0x100 | the failed boots in a row in the watchdog's scratch[0], which
+// only a power cycle clears.
+bool board_last_boot_failed(void) {
+    const uint32_t tag = watchdog_hw->scratch[0];
+    return (tag & 0xFFFF0000u) == 0xF4A10000u && (tag & 0xFFu) != 0;
+}
+// The SCK the QMI drives now on chip select `cs` (0 flash, 1 PSRAM), kHz: clk_sys
+// over the window's CLKDIV as the register holds it (0 = 256).
+uint32_t board_qmi_sck_khz(unsigned cs) {
+    uint32_t d = (qmi_hw->m[cs & 1u].timing & QMI_M0_TIMING_CLKDIV_BITS) >> QMI_M0_TIMING_CLKDIV_LSB;
+    return clock_get_hz(clk_sys) / 1000u / (d ? d : 256u);
+}
 
 int board_vreg_mv(void) {
     static const uint16_t mv[] = { 550, 600, 650, 700, 750, 800, 850, 900, 950, 1000,
@@ -522,9 +390,6 @@ int board_temp_x10(void) {
     return 270 - (uv10 - 7060) * 1000 / 1721;
 }
 
-uint32_t board_free_heap(void) {
-    extern char __HeapLimit;
-    const struct mallinfo mi = mallinfo();
-    const char *top = (const char *)sbrk(0);
-    return (uint32_t)mi.fordblks + (top < &__HeapLimit ? (uint32_t)(&__HeapLimit - top) : 0);
-}
+// MURR's heap (platform/heap.c, dlmalloc on the SRAM after .bss; the PSRAM is
+// the machine's, not malloc's).
+uint32_t board_free_heap(void) { return (uint32_t)frank_sram_free(); }

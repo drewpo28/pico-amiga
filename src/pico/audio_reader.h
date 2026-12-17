@@ -1,5 +1,5 @@
-// Reading the Paula ring at the output rate (audio_out.c's tick, the PC host's
-// SDL callback).  The emulator fills the ring a frame at a time, paced by the
+// Reading the Paula ring at the output rate (audio_out.c's pump, the PC host's
+// SDL callback): AMIGA_AUDIO_RATE, or another (HDMI's 48 kHz: au_reader_rate).  The emulator fills the ring a frame at a time, paced by the
 // display, so its rate only averages to the output's: the reader keeps the
 // ring's fill near AU_TARGET by reading a little faster or slower (RetroArch's
 // dynamic rate control), between -10% and +5%, with linear interpolation.
@@ -26,13 +26,24 @@
 #define AU_STEP_MAX 68813                             // 1.05
 
 typedef struct {
+    uint32_t base;              // Paula frames per output frame, Q16 (65536 at AMIGA_AUDIO_RATE)
+    int32_t  step_min, step_max;
     uint32_t rd, frac;          // read position, its fraction (Q16)
     int32_t  fill;              // low-passed fill, Q12
     int16_t  l, r;              // the last output
     uint32_t held, skipped;     // ticks on an empty ring, frames jumped over
 } au_reader_t;
 
+// The output's rate (au_reader_start sets AMIGA_AUDIO_RATE): the step and its
+// bounds scale with it; the steering about AU_TARGET stays as it is.
+static inline void au_reader_rate(au_reader_t *a, uint32_t out_hz) {
+    a->base = (uint32_t)(((uint64_t)AMIGA_AUDIO_RATE << 16) / out_hz);
+    a->step_min = (int32_t)(((uint64_t)a->base * AU_STEP_MIN) >> 16);
+    a->step_max = (int32_t)(((uint64_t)a->base * AU_STEP_MAX) >> 16);
+}
+
 static inline void au_reader_start(au_reader_t *a, uint32_t write_pos) {
+    au_reader_rate(a, AMIGA_AUDIO_RATE);
     a->rd = write_pos - AU_TARGET;
     a->frac = 0;
     a->fill = AU_TARGET << 12;
@@ -52,10 +63,10 @@ static inline void au_reader_next(au_reader_t *a, const int16_t *ring, uint32_t 
         lag = AU_TARGET;
     }
     a->fill += (((int32_t)lag << 12) - a->fill) >> AU_LP_SHIFT;
-    int32_t step = 65536 + ((a->fill >> 12) - (int32_t)AU_TARGET) * AU_GAIN;
+    int32_t step = (int32_t)a->base + ((a->fill >> 12) - (int32_t)AU_TARGET) * AU_GAIN;
     if (lag < AU_LOW) step += ((int32_t)lag - (int32_t)AU_LOW) * AU_LOW_GAIN;
-    if (step < AU_STEP_MIN) step = AU_STEP_MIN;
-    if (step > AU_STEP_MAX) step = AU_STEP_MAX;
+    if (step < a->step_min) step = a->step_min;
+    if (step > a->step_max) step = a->step_max;
     if (lag < 2) { a->held++; return; }               // nothing to play: hold
     const uint32_t m = frames - 1;
     const int16_t *p0 = ring + ((a->rd & m) * 2), *p1 = ring + (((a->rd + 1) & m) * 2);
