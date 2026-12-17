@@ -24,8 +24,8 @@
 
 static uint8_t *s_rom_buf, *s_ext_buf;
 // One file for the menu's one-off jobs (a DMS, an .m3u, a new disk): they never
-// overlap, and each FIL carries a 512-byte buffer of the menu's SRAM heap.
-// Static: these run deep in core 0's 4 KB stack.
+// overlap.
+// Static: one FIL, not one per job on the stack.
 static FIL s_job;
 static uint8_t *s_dms_area;
 static uint32_t s_dms_size;              // what the DMS slots may use: the area less the fast RAM
@@ -896,8 +896,8 @@ bool machine_load_set(const char *m3u_path, int index) {
     const std::string dir = list.substr(0, list.find_last_of('/') + 1);
     // A line at a time through a small buffer (SRAM is the menu's heap); a
     // line longer than it is dropped - a path that long would not open anyway.
-    static char buf[256];
-    static std::string set[16];
+    char buf[256];
+    std::string set[16];
     int n = 0;
     UINT len = 0;                                           // bytes in buf
     bool eof = false, skip = false;
@@ -992,7 +992,7 @@ bool machine_format_adf(const char *path, const char *volume) {
     const uint32_t t = time_us_32();
     const uint32_t days = 17000 + (t >> 26), mins = (t >> 20) % 1440, ticks = (t >> 10) % 3000;
     const size_t vlen = strlen(volume) < 30 ? strlen(volume) : 30;
-    static uint8_t blk[512];
+    uint8_t blk[512];                                       // core 0 has 8 KB of stack
     bool ok = true;
     for (int n = 0; n < 1760 && ok; n++) {
         memset(blk, 0, sizeof blk);

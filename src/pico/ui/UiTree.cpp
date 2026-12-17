@@ -882,7 +882,7 @@ static bool hdMount(int u) {
     MachinePart parts[8];
     const int found = machine_sd_parts(parts);
     if (found <= 0) return hdMountImage(u);            // no card sectors to offer: an image is the only source
-    static char labels[8][56];
+    char labels[8][56];
     const char* items[9];
     int map[9], k = 0, initial = 0;
     unsigned cm = 0, cp = 0, cl = 0, cn = 0;           // the window in use, for the cursor
