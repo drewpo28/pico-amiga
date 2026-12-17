@@ -124,7 +124,7 @@ F1-F10 are the Amiga's. The rest follow WinUAE and pico-speccy:
 |---|---|
 | F12 | the menu: Help, Machine, Devices (floppy drives, hard disk, CD drive, input), Video, Audio, Options, Reset, Debug |
 | Ctrl+F12 | pick the disk in DF0 |
-| F11 or Shift+F12 | reset the Amiga |
+| F11 or Shift+F12 | reset the Amiga (Ctrl-Amiga-Amiga: the memory stays; the menu's Reset clears it, as a power cycle does) |
 | Win+F11 | reboot the board |
 | Win+F2 | warp: as fast as the board goes, without sound |
 | Win+F5 | open a file: a disk (F5 picks DF0-DF3, F1 shows what is on it, F9 makes a blank ADF), an `.m3u` set or a Kickstart |

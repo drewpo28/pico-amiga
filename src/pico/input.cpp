@@ -43,7 +43,7 @@ namespace Mouse {
 input_bits_t gamepad1_bits = { false, false, false, false, false, false, false, false };
 input_bits_t gamepad2_bits = { false, false, false, false, false, false, false, false };
 
-static volatile bool reset_req;
+static volatile bool reset_req, reset_hard;
 volatile bool g_ui_text_entry;          // ui/UiDialog.cpp: a line editor owns the keyboard
 static bool menu_open;
 
@@ -537,7 +537,7 @@ void input_init(void) {
 
 void input_poll(void) { repeat_me_for_input(); }
 
-void input_request_reset(void) { reset_req = true; }
+void input_request_reset(void) { reset_hard = true; reset_req = true; }
 
 // ---- the menu's keyboard (ui/UiPlatform.h) ---------------------------------------
 namespace nm {
@@ -551,9 +551,9 @@ bool uiReadKey(vk::VirtualKeyItem* k) {
 }
 }
 
-bool input_reset_requested(void) {
-    bool r = reset_req;
-    reset_req = false;
+int input_reset_requested(void) {
+    const int r = reset_req ? reset_hard ? 2 : 1 : 0;
+    reset_req = reset_hard = false;
     return r;
 }
 

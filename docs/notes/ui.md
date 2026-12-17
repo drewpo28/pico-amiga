@@ -5,7 +5,8 @@
 ## The menu (src/pico/ui/)
 
 - `src/pico/ui/` is pico-speccy's nm:: menu (F12, WinUAE's key: F1..F10 are the
-  Amiga's; Ctrl+F12 = DF0 browser, Shift+F12 or F11 = reset, Win+F11 = reboot the
+  Amiga's; Ctrl+F12 = DF0 browser, Shift+F12 or F11 = reset (soft: the RAM stays; the menu's Reset and its
+  "boot this" actions clear it, `input_reset_requested()` 1 / 2), Win+F11 = reboot the
   board, asked with Yes the default - pico-speccy's F12; Win+F1 = System info, the
   board/memory/temperature page, pico-speccy's Alt+F1 - Alt is the Amiga's; Win+F5
   = Open file, pico-speccy's F5 browser: Enter opens a disk / .m3u / Kickstart, F5

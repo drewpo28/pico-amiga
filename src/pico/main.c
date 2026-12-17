@@ -364,7 +364,8 @@ int main(void) {
         if (!warp) next += total + late / total * total;
         input_poll();
         input_frame();
-        if (input_reset_requested()) amiga_reset(false);
+        const int reset = input_reset_requested();
+        if (reset) amiga_reset(reset == 2);
         amiga_set_profiling(dbg_uart_active() || ui_stats_active());   // the PERF line or Win+F8 reads it
         // Video > Picture > Skip frames when late: a frame that starts over a
         // millisecond behind its grid is emulated but not drawn (no bitplane reads,
