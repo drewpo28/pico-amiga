@@ -575,6 +575,12 @@
   its instructions in such loops (the bench's PC histogram); its CPU time fell 2x,
   3-4x under the A1200 load test, and IK+, Cannon Fodder, Exolon, State of the Art and
   KS 1.3 stayed byte-identical at frames 500/1500/3000. The bench prints `idle N%`.
+  The loop goes on while the value still takes the branch (`still_looping`: the test's
+  flags, then the Bcc's condition), not while it is unchanged, and `cmp <ea>,Dn` is a
+  test too: R-Type II (WHDLoad) on the A1200 waited in `cmpi.b #$D7,$dff006 / bne`
+  (VHPOSR moves every line, so "unchanged" never held for two slices) and
+  `cmp.l (8,A6),D0 / beq` - 63% of its instructions, 37k -> 13k a frame, idle 1% -> 62%,
+  the frames the same.
 - **The CD32 is Akiko at $B80000 on the A1200's chips without Gayle** (akiko.c, after
   WinUAE's akiko.cpp; cfg.akiko, the bench's `--cd32 --rom kick40060.CD32 --ext
   kick40060.CD32.ext --cd x.cue`). The drive is a byte protocol through two 256-byte

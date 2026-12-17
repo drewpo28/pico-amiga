@@ -11,11 +11,16 @@
 // (10 cycles each; the last, falling through, is left to the CPU), slice after
 // slice while the PC stays on it.
 //
-// A test + Bcc back to it (cmpi / btst #n / tst, on abs.w, abs.l or (d16,An))
-// reads one value and changes nothing.  When the CPU ends two slices in a row
-// inside such a loop with the value unchanged, the following slices are not
-// run while the value stays the same and no interrupt is pending: re-read each
-// slice, the value tells when the loop would have left.  What may change it -
+// A test + Bcc back to it (cmpi / btst #n / tst / cmp <ea>,Dn, on abs.w, abs.l
+// or (d16,An)) reads one value and changes nothing.  When the CPU ends two
+// slices in a row inside such a loop and the value still takes the branch, the
+// following slices are not run while it does and no interrupt is pending:
+// re-read each slice, the value tells when the loop would have left.  The
+// branch is worked out from the value (still_looping), so a value that moves
+// without ending the loop does not start the count again: R-Type II on the
+// A1200 spent 36% of its instructions in "cmpi.b #$D7,$dff006 / bne" (VHPOSR's
+// line changes every line, a slice or two) and 27% in "cmp.l (8,A6),D0 / beq"
+// (a counter its interrupt moves).  What may change it -
 // an interrupt handler, the blitter, a disk DMA, the beam - acts between slices
 // here anyway, so the loop leaves at most one slice later than it would have.
 // Only values with no side effect on read are watched: RAM and ROM, the custom
@@ -31,9 +36,13 @@
 static struct {
     uint32_t t, b;          // the loop: its test at t, its Bcc at b
     uint32_t addr, val;
+    uint32_t imm;           // cmpi's immediate, btst's bit, cmp's Dn
     uint8_t  size;          // 1, 2, 4 bytes
-    uint8_t  seen;          // slice ends found in it with the value unchanged
+    uint8_t  seen;          // slice ends found in it with the branch still taken
+    uint8_t  kind;          // T_CMPI, T_BTST, T_TST, T_CMP
+    uint8_t  cc;            // the Bcc's condition (2..15)
 } lp;
+enum { T_CMPI, T_BTST, T_TST, T_CMP };
 static uint32_t rej_pc = 1;  // the last PC that is no loop (odd: none)
 static uint32_t dbra_pc = 1;  // a dbra Dn,* being skipped (odd: none), and its Dn
 static uint8_t  dbra_reg;
@@ -42,18 +51,28 @@ static uint16_t probe_line = 0xFFFF;   // the line a new loop was last looked fo
 static inline uint16_t op16(uint32_t a) { return (uint16_t)m68k_read_memory_16(a); }
 
 // The test at t: its length and the address it reads; false if not one of ours.
-static bool test_at(uint32_t t, uint32_t *len, uint32_t *addr, uint8_t *size) {
+static bool test_at(uint32_t t, uint32_t *len, uint32_t *addr, uint8_t *size, uint8_t *kind, uint32_t *imm) {
     const uint16_t op = op16(t);
     uint32_t l = 2;
     uint8_t sz;
     if ((op & 0xFF00) == 0x0C00 && (op & 0xC0) != 0xC0) {           // CMPI.s #imm,<ea>
         sz = (uint8_t)(1u << ((op >> 6) & 3));
+        *kind = T_CMPI;
+        *imm = sz == 4 ? (uint32_t)op16(t + 2) << 16 | op16(t + 4) : sz == 2 ? op16(t + 2) : op16(t + 2) & 0xFFu;
         l += sz == 4 ? 4 : 2;
     } else if ((op & 0xFFC0) == 0x0800) {                           // BTST #n,<ea>
         sz = 1;
+        *kind = T_BTST;
+        *imm = op16(t + 2) & 7u;
         l += 2;
     } else if ((op & 0xFF00) == 0x4A00 && (op & 0xC0) != 0xC0) {    // TST.s <ea>
         sz = (uint8_t)(1u << ((op >> 6) & 3));
+        *kind = T_TST;
+        *imm = 0;
+    } else if ((op & 0xF100) == 0xB000 && (op & 0xC0) != 0xC0) {    // CMP.s <ea>,Dn
+        sz = (uint8_t)(1u << ((op >> 6) & 3));
+        *kind = T_CMP;
+        *imm = (op >> 9) & 7u;
     } else {
         return false;
     }
@@ -76,11 +95,52 @@ static bool test_at(uint32_t t, uint32_t *len, uint32_t *addr, uint8_t *size) {
 }
 
 // Bcc.s back to t at b (not BRA / BSR, whose loop the test cannot end).
-static bool bcc_back(uint32_t b, uint32_t t) {
+static bool bcc_back(uint32_t b, uint32_t t, uint8_t *cc) {
     const uint16_t op = op16(b);
     if ((op & 0xF000) != 0x6000 || ((op >> 8) & 0xF) < 2) return false;
     const int d = (int8_t)(op & 0xFF);
+    *cc = (uint8_t)((op >> 8) & 0xF);
     return d < 0 && b + 2 + (uint32_t)d == t;
+}
+
+// Would the loop's Bcc be taken on the value v?  The test's flags, then the
+// condition.  BTST sets Z alone: on another condition the loop is taken to go
+// on while the value is the one it was found with.  In flash (once a slice,
+// and only inside a loop already found): 0.4 KB of SRAM it need not take.
+__attribute__((noinline)) static bool still_looping(uint32_t v) {
+    const uint32_t msb = 1u << (lp.size * 8 - 1), mask = msb | (msb - 1);
+    bool n, z, vf = false, c = false;
+    if (lp.kind == T_BTST) {
+        if (lp.cc != 6 && lp.cc != 7) return v == lp.val;
+        z = !((v >> lp.imm) & 1);
+        return lp.cc == 7 ? z : !z;
+    }
+    if (lp.kind == T_TST) {
+        n = (v & msb) != 0; z = (v & mask) == 0;
+    } else {
+        const uint32_t src = (lp.kind == T_CMPI ? lp.imm : v) & mask;                    // dst - src
+        const uint32_t dst = (lp.kind == T_CMPI ? v : m68ki_cpu.dar[lp.imm]) & mask;
+        const uint32_t res = (dst - src) & mask;
+        n = (res & msb) != 0; z = res == 0;
+        vf = ((src ^ dst) & (res ^ dst) & msb) != 0;
+        c = src > dst;
+    }
+    switch (lp.cc) {
+    case 2:  return !c && !z;       // HI
+    case 3:  return c || z;         // LS
+    case 4:  return !c;             // CC
+    case 5:  return c;              // CS
+    case 6:  return !z;             // NE
+    case 7:  return z;              // EQ
+    case 8:  return !vf;            // VC
+    case 9:  return vf;             // VS
+    case 10: return !n;             // PL
+    case 11: return n;              // MI
+    case 12: return n == vf;        // GE
+    case 13: return n != vf;        // LT
+    case 14: return !z && n == vf;  // GT
+    default: return z || n != vf;   // LE
+    }
 }
 
 // dbra Dn,* at the PC: as many 10-cycle passes as fit, off Dn.
@@ -115,7 +175,8 @@ AMIGA_HOT bool idle_skip(uint64_t target) {
     // A test + Bcc loop, at its test or at its branch.
     if (lp.seen && (pc == lp.t || pc == lp.b)) {
         uint32_t v;
-        if (mem_peek(lp.addr, lp.size, &v) && v == lp.val) {
+        if (mem_peek(lp.addr, lp.size, &v) && still_looping(v)) {
+            lp.val = v;
             if (lp.seen >= 2) {                                     // still waiting: skip the slice
                 A.idle_cycles += (uint32_t)(target - A.cpu_cyc);
                 A.cpu_cyc = target;
@@ -145,12 +206,14 @@ AMIGA_HOT bool idle_skip(uint64_t target) {
         if (d >= 0 || d < -10) { rej_pc = pc; return false; }
         t = pc + 2 + (uint32_t)d;
     }
-    if (!test_at(t, &len, &addr, &size) || !bcc_back(t + len, t) || (pc != t && pc != t + len) ||
+    uint8_t kind, cc;
+    uint32_t imm;
+    if (!test_at(t, &len, &addr, &size, &kind, &imm) || !bcc_back(t + len, t, &cc) || (pc != t && pc != t + len) ||
         !mem_peek(addr, size, &lp.val)) {
         rej_pc = pc;
         return false;
     }
-    lp.t = t; lp.b = t + len; lp.addr = addr; lp.size = size; lp.seen = 1;
+    lp.t = t; lp.b = t + len; lp.addr = addr; lp.size = size; lp.kind = kind; lp.imm = imm; lp.cc = cc; lp.seen = 1;
     return false;
 }
 
