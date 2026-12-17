@@ -84,6 +84,11 @@
 - Devices > Floppy drives > Speed (Config::floppy_speed, amiga_set_floppy_speed:
   1/2/4/8, the old FLOPPY_TURBO 4 is the default) and Warp while loading
   (Config::warp_load); Options > Warp and Win+F2 (Config::warp, never saved).
+- The label (`ui_osd_label`, UiStats.cpp): Win+F2, Win+J, Win+M and the quick slots
+  (Alt+Win+F3 / F4) say what they did in one line at the top centre for 1.5 s, over
+  the running Amiga (uiToast stops it). Its pixels follow the band's in the same
+  PSRAM buffer (none on a 2 MB chip: no label) and its rows share the drive icon's
+  overlay range - the core has two.
   main.c's warp: no wait for the grid, amiga_set_audio_mute, a picture drawn only
   when video_frames() moved. Warp while loading needs a disk DMA within 25 Amiga
   frames and the motor on - the motor alone kept IK+'s demo in warp (it leaves it

@@ -27,6 +27,11 @@
 // read, red = write; the hard disk's icon left of it, the same way. Their rows
 // go through the same row_done hook as the band's (the core's second overlay
 // range).
+//
+// The label (ui_osd_label: Win+F2, Win+J, Win+M, the quick slots): one line at the
+// top centre for 1.5 s, over the running Amiga - nothing waits for it.  Kept as
+// pixels after the band's and put back by the same hook; its rows share the
+// icon's overlay range (both sit 4 rows under the top).
 // Breakdown (amiga_get_profile, ms per Amiga frame):
 //   CPU  9.1 REN 22.3   the 68000 (blits excluded), the Denise render (on core 1
 //                       when it renders there)
@@ -60,6 +65,14 @@ enum { BAND_COLS = 19, BAND_W = (BAND_COLS + 2) * UI_FONT_W + 4, BAND_H = 3 * UI
 // In PSRAM (ui_stats_buffer): 9 KB of SRAM is most of the menu's heap. Read by
 // ui_stats_row on the render core, a few KB a frame, only while the band is on.
 static uint16_t (*s_px)[BAND_W];
+// The label's pixels, after the band's in the same buffer.
+enum { LBL_COLS = 26, LBL_W = (LBL_COLS + 2) * UI_FONT_W, LBL_H = UI_FONT_H + 2, LBL_US = 1500000 };
+static uint16_t (*s_lpx)[LBL_W];
+static char     s_ltxt[LBL_COLS + 1];
+static bool     s_lnew;             // a text to draw (ui_osd_label)
+static volatile bool s_lbl;         // shown (the overlay rows)
+static int      s_lbx, s_lby, s_lbw;
+static uint32_t s_lt0;              // when it appeared
 static int      s_bx, s_by, s_bw, s_bh;
 
 static uint8_t           s_skips;             // frames not drawn in this refresh period
@@ -138,7 +151,39 @@ static void setOverlay(int which, int y0, int y1) {
 // The rows row_done must see: the band's (range 0) and the icon's (range 1).
 static void updateOverlay() {
     if (s_page && s_bh) setOverlay(0, s_by, s_by + s_bh); else setOverlay(0, 0, 0);
-    if (s_lamp) setOverlay(1, s_ly, s_ly + 8); else setOverlay(1, 0, 0);
+    // range 1: the icon's rows and the label's, both near the top
+    int y0 = 0, y1 = 0;
+    if (s_lamp) { y0 = s_ly; y1 = s_ly + 8; }
+    if (s_lbl) {
+        if (y1 <= y0) { y0 = s_lby; y1 = s_lby + LBL_H; }
+        else {
+            if (s_lby < y0) y0 = s_lby;
+            if (s_lby + LBL_H > y1) y1 = s_lby + LBL_H;
+        }
+    }
+    setOverlay(1, y0, y1);
+}
+
+// The label: drawn into the picture once, its pixels kept for ui_stats_row.
+static void drawLabel() {
+    gfxComputeSurface();
+    gfxInstallPalette();
+    const int g = glyphW();
+    int w = ((int)strlen(s_ltxt) + 2) * g;
+    if (w > LBL_W) w = LBL_W;
+    if (w > Sf.w) w = Sf.w;
+    const int x = (Sf.w - w) / 2, y = 4;
+    s_lbl = false;                      // not the old pixels while these are copied
+    fill(x, y, w, LBL_H, C_SEL_BG);
+    text(x + g, y + 1, s_ltxt, C_WHITE);
+    s_lbx = Sf.fbx + x; s_lby = Sf.oy + y; s_lbw = w;
+    for (int r = 0; r < LBL_H; r++) {
+        const uint16_t* src = gfxRowDirect(s_lby + r);
+        if (!src) return;
+        for (int i = 0; i < w; i++) s_lpx[r][i] = src[s_lbx + i];
+    }
+    s_lt0 = time_us_32();
+    s_lbl = true;
 }
 
 // Where the icon goes: the top right corner.
@@ -150,9 +195,21 @@ static void placeLamp() {
 
 }  // namespace nm
 
-extern "C" size_t ui_stats_buffer_size(void) { return sizeof(uint16_t) * nm::BAND_H * nm::BAND_W; }
+extern "C" size_t ui_stats_buffer_size(void) {
+    return sizeof(uint16_t) * (nm::BAND_H * nm::BAND_W + nm::LBL_H * nm::LBL_W);
+}
 
-extern "C" void ui_stats_buffer(void* p) { nm::s_px = (uint16_t (*)[nm::BAND_W])p; }
+extern "C" void ui_stats_buffer(void* p) {
+    nm::s_px = (uint16_t (*)[nm::BAND_W])p;
+    nm::s_lpx = (uint16_t (*)[nm::LBL_W])((uint16_t*)p + nm::BAND_H * nm::BAND_W);
+}
+
+extern "C" void ui_osd_label(const char* msg) {
+    using namespace nm;
+    if (!s_lpx) return;                 // no PSRAM to spare (a 2 MB chip): no label
+    snprintf(s_ltxt, sizeof s_ltxt, "%s", msg);
+    s_lnew = true;                      // drawn after the next frame (ui_stats_frame)
+}
 
 // PICO-AMIGA: the menu's CPU-only buffers in PSRAM (ui.h).
 extern "C" void ui_psram_scratch(void* p) {
@@ -205,8 +262,13 @@ extern "C" void ui_stats_row(void*, int row, amiga_row_t* r) {
     using namespace nm;
     const bool band = s_page && row >= s_by && row < s_by + s_bh;
     const bool lamp = s_lamp && row >= s_ly && row < s_ly + 8;
-    if (!band && !lamp) return;
+    const bool lbl = s_lbl && row >= s_lby && row < s_lby + LBL_H;
+    if (!band && !lamp && !lbl) return;
     uint16_t* d = gfxRowToDirect(r);
+    if (lbl) {
+        const uint16_t* s = s_lpx[row - s_lby];
+        for (int i = 0; i < s_lbw; i++) d[s_lbx + i] = s[i];
+    }
     if (band) {
         const uint16_t* s = s_px[row - s_by];
         for (int i = 0; i < s_bw; i++) d[s_bx + i] = s[i];
@@ -278,6 +340,14 @@ extern "C" void ui_stats_frame(uint32_t emu_us, bool skipped) {
     if (lamp != s_lamp) {
         if (lamp) placeLamp();
         s_lamp = lamp;
+        updateOverlay();
+    }
+    if (s_lnew) {
+        s_lnew = false;
+        drawLabel();
+        updateOverlay();
+    } else if (s_lbl && time_us_32() - s_lt0 >= LBL_US) {
+        s_lbl = false;
         updateOverlay();
     }
     if (!s_page) return;

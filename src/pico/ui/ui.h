@@ -75,6 +75,9 @@ void ui_stats_toggle(void);
 bool ui_stats_active(void);    // the band is shown (it reads the core's profile)
 void ui_stats_frame(uint32_t emu_us, bool skipped);   // skipped: the frame was not drawn
 void ui_stats_row(void *ctx, int row, amiga_row_t *r);   // amiga_config_t.row_done
+// A line at the top centre of the running picture for 1.5 s ("Warp on"); nothing
+// waits for it.  Up to 26 characters; needs the band's buffer.
+void ui_osd_label(const char *msg);
 
 #ifdef __cplusplus
 }

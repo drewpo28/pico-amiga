@@ -443,8 +443,13 @@ void input_frame(void) {
         if ((item.vk == vk::VirtualKey::VK_J || item.vk == vk::VirtualKey::VK_M) &&
             (vk::frank_vk_down(vk::VirtualKey::VK_LGUI) || vk::frank_vk_down(vk::VirtualKey::VK_RGUI))) {
             if (item.down) {
-                if (item.vk == vk::VirtualKey::VK_J) Config::CursorAsJoy = !Config::CursorAsJoy;
-                else                                    Config::KeyAsMouse = !Config::KeyAsMouse;
+                if (item.vk == vk::VirtualKey::VK_J) {
+                    Config::CursorAsJoy = !Config::CursorAsJoy;
+                    ui_osd_label(Config::CursorAsJoy ? "Keyboard joystick on" : "Keyboard joystick off");
+                } else {
+                    Config::KeyAsMouse = !Config::KeyAsMouse;
+                    ui_osd_label(Config::KeyAsMouse ? "Keyboard mouse on" : "Keyboard mouse off");
+                }
             }
             continue;
         }
@@ -452,6 +457,7 @@ void input_frame(void) {
         if (item.vk == vk::VirtualKey::VK_F2 && item.down &&
             (vk::frank_vk_down(vk::VirtualKey::VK_LGUI) || vk::frank_vk_down(vk::VirtualKey::VK_RGUI))) {
             settings_toggle_warp();
+            ui_osd_label(Config::warp ? "Warp on" : "Warp off");
             continue;
         }
         // Win+F8: the performance band, over the running Amiga.
