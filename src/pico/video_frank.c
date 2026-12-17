@@ -7,7 +7,8 @@
 // The framebuffer rows (amiga.h) go out as frank_line_t lines from the scanout's
 // line IRQ (amiga_lines): a DIRECT row is 360 RGB444 pixels doubled, an IDX8 row
 // 720 PAL8 pixels on the row's palette, a LACE4 row its two PAL4 field lines on
-// the palette's two halves; Video > Picture > Scanlines is the line's DIM flag.
+// the palette's two halves; Video > Picture > Scanlines is the line's DIM flag,
+// CRT filter the line's mask and the SDK's colour mix (video.c: video_set_crt).
 // Video > Output > Mode is a mode of the SDK's catalogue (vm_to_frank), the
 // window video_mode_window()'s in the SDK's terms, the pacing the SDK's line
 // counter.  The sound, when Audio > Output is HDMI, is MURR's frank_audio at
@@ -30,6 +31,7 @@ static const amiga_row_t *fb;
 static void __not_in_flash_func(amiga_lines)(uint32_t row, uint32_t sub, frank_line_t *o) {
     if (row >= AMIGA_FB_H) { o->px = NULL; return; }
     const amiga_row_t *r = &fb[row];
+    o->mask = video_crt_mask;    // Video > Picture > CRT filter: every line, the fields too
     switch (r->mode) {
     case AMIGA_ROW_IDX8:
         o->px = r->px.idx; o->pal = r->pal; o->w = AMIGA_OUT_W;

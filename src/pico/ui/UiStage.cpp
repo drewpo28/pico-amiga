@@ -130,6 +130,7 @@ NM_BOOL_ACCESS(sdhs,      sd_high_speed)
 NM_INT_ACCESS (vgacolour, vga_colour, uint8_t)
 static bool hook_vgacolour(int32_t, int32_t) { vga_set_colour(Config::vga_colour); return true; }
 NM_INT_ACCESS (scanlines, scanlines,  uint8_t)
+NM_INT_ACCESS (crtfilter, crt_filter, uint8_t)
 NM_INT_ACCESS (afilter,   audio_filter, uint8_t)
 NM_INT_ACCESS (stereosep, stereo_sep, uint8_t)
 NM_INT_ACCESS (drivesnd,  drive_sound, uint8_t)

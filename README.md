@@ -68,6 +68,8 @@ after 15 s):
 
 Video > Picture > Scanlines (Light, Dark) darkens every other output line, as on a
 CRT; interlaced screens are left alone.
+Video > Picture > CRT filter adds a tube's colours and its phosphor stripes (Soft,
+Medium, Strong) or a finer aperture grille; with Scanlines the two make a dot mask.
 
 The Amiga makes 50 frames a second; a 60 Hz mode shows them with a little
 judder. A 50 Hz mode is the smooth one, if the display takes it. The menu

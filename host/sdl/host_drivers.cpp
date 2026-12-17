@@ -87,6 +87,15 @@ static const std::chrono::steady_clock::time_point s_t0 = std::chrono::steady_cl
 video_timing_t video_cur_timing;
 video_window_t video_cur_window;
 volatile uint8_t video_scanlines;
+volatile uint8_t video_crt_mask;
+// Video > Picture > CRT filter on the PC: the mix host_main.cpp puts colours through.
+static uint32_t s_crt_mix[48];
+const uint32_t *host_crt_mix;
+extern "C" void video_set_crt(int level) {
+    if (video_crt_strength(level)) video_crt_build_mix(level, s_crt_mix);
+    host_crt_mix = video_crt_strength(level) ? s_crt_mix : nullptr;
+    video_crt_mask = video_crt_mask_of(level);
+}
 static int s_vmode, s_hpos;
 
 static uint32_t h_total() {

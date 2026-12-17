@@ -47,6 +47,7 @@ public:
     static bool     disk_led;       // Video > Picture > Drive icon (UiStats.cpp)
     static bool     frame_skip;     // Video > Picture > Skip frames when late (main.c, amiga_set_render_skip)
     static uint8_t  vga_colour;     // Video > Output > Colour on VGA: 0 Bayer 2x2, 1 checkerboard, 2 solid, 3 Bayer 4x4 (vga_set_colour)
+    static uint8_t  crt_filter;     // Video > Picture > CRT filter: 0 off, 1..3 soft..strong, 4..6 grille (video_crt.h)
     static uint8_t  scanlines;      // Video > Picture > Scanlines: 0 off, 1 light, 2 dark (video_scanlines)
 
     // Machine (machine.cpp)

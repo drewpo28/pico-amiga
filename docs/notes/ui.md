@@ -52,6 +52,28 @@
   dim is applied where an entry is encoded, so core 1 builds every picture line
   (twice the line building of PICO_DV while it is on: watch PERF's `enc`); VGA dims
   before its dither tables. The PC host shows it too. Unmeasured on the board.
+- Video > Picture > CRT filter (Config::crt_filter 0..6 -> `video_set_crt`,
+  video_crt.h; live, with Scanlines it reads as a dot mask): pico-speccy's, made
+  by MURR for lines of any format (FRANK_VIDEO_MASK=1). Two parts. The colours:
+  a gamma a channel, a phosphor matrix and a lifted black as three tables of 16
+  words summed a colour (`frank_video_set_colour_mix`; 48 words, no 4096-entry
+  map). The mask: `frank_line_t.mask`, how dark the output columns 1..3 of each
+  four are, in the steps a 4-bit channel has (7/8, 3/4, 1/2) - levels 1..3 a
+  four-column profile, 4..6 a two-column grille. Order: mix, Scanlines' dim,
+  mask. Where the work is done: HSTX builds such a line a pixel at a time
+  without the DMA doubling (`crt_line`), so everything is a table: crt_map (the
+  mix, and a second one with the dimming in), crt_pal (a palette by column,
+  kept while the palette stays; a set for the dimmed lines). The first version
+  did the sums a pixel and lost the picture on m2p2 at 252 MHz (a 720-pixel
+  line is 8600 cycles; the system ran on, no log). Counted under QEMU as
+  m68kbench does (ARM instructions a 720-pixel line): plain x2 with DMA
+  doubling 1.1k, masked RGB444 x2 4.3k, masked PAL8 x1 3.4k (a plain PAL8 x1
+  line is about that too). PIO HDMI encodes a slot's two columns as a pair,
+  keyed by the slot's phase (`tl_m_*`: about two entries a colour); VGA masks
+  before its pin tables. SRAM: 2.9 KB on the PIO boards (heap 8.1..8.4 KB,
+  2026-12-17), 26 KB on m2p2 (heap 16.7 KB). The PC host does the same sums.
+  The LUT's and HSTX's line code are host-tested (MURR's tests, a model of
+  crt_line); the PIO and VGA paths are not timed and not seen on a board.
 - Audio > Filter / Stereo separation / Drive sound (Config::audio_filter,
   stereo_sep, drive_sound -> amiga_set_audio_filter / _stereo_sep /
   _drive_sound, settings_apply_sound): the core's output stage in paula.c, integer

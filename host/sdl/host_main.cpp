@@ -34,6 +34,7 @@ extern "C" {
 }
 
 extern "C" int firmware_main(void);
+extern const uint32_t *host_crt_mix;    // host_drivers.cpp: the CRT filter's colour mix, or NULL
 extern std::string host_root;           // host_fatfs.cpp
 char **host_argv;                       // host_platform.cpp: a firmware reboot re-execs
 extern "C" void host_sd_flush(void) {}  // host_platform.cpp: the raw card needs no flush
@@ -190,8 +191,14 @@ int main(int argc, char **argv) {
                 amiga_fb_line(row, i & 1, line);
                 // Video > Picture > Scanlines, as the scanouts darken the row's second line.
                 const int scan = (i & 1) && row->mode != AMIGA_ROW_LACE4 ? video_scanlines : 0;
+                // ... > CRT filter: the colour mix, then the line's dimming, then the
+                // column's part (columns from the active area's left edge), as MURR does.
+                const uint32_t *const cmix = host_crt_mix;
+                const uint32_t mask = video_crt_mask;
                 for (int x = 0; x < 2 * w->cols; x++) {
-                    const uint32_t c = video_dim(line[2 * w->col + x], scan);
+                    uint32_t c = line[2 * w->col + x] & 0xfffu;
+                    if (cmix) c = video_crt_mixed(cmix, c);
+                    c = video_crt_masked(video_dim(c, scan), mask, (uint32_t)(w->x + x));
                     argb[y][w->x + x] = 0xFF000000u | ((c >> 8) & 15) * 0x110000u | ((c >> 4) & 15) * 0x1100u |
                                         (c & 15) * 0x11u;
                 }

@@ -98,6 +98,7 @@ extern "C" void settings_apply_video(void) {
     video_set_hpos(Config::hpos);
     if (video_is_vga()) vga_set_colour(Config::vga_colour);
     video_scanlines = Config::scanlines;
+    video_set_crt(Config::crt_filter);
     amiga_set_fb_x0(Config::hpos ? AMIGA_FB_X0_WIDE : AMIGA_FB_X0_CENTRE);
     amiga_set_vcentre(Config::vcentre);
     amiga_render_async(true);            // Denise's rendering shared with core 1, always

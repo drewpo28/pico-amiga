@@ -13,6 +13,16 @@ static int  vmode = VM_640x480_60, vhpos;
 video_timing_t video_cur_timing;
 video_window_t video_cur_window;
 volatile uint8_t video_scanlines;
+volatile uint8_t video_crt_mask;
+
+// The mix first (MURR reads the tables at the call), then the mask.
+void video_set_crt(int level) {
+    static uint32_t mix[48];
+    const int st = video_crt_strength(level);
+    if (st) video_crt_build_mix(level, mix);
+    frank_video_set_colour_mix(st ? mix : NULL);
+    video_crt_mask = video_crt_mask_of(level);
+}
 
 void video_select(void) {
     vga = frank_video_probe() == FRANK_VIDEO_OUTPUT_VGA;

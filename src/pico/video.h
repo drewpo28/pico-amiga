@@ -41,6 +41,13 @@ static inline uint32_t video_dim(uint32_t c, int s) {
          : s == VIDEO_SCAN_LIGHT ? c - ((c >> 2) & 0x03330333u) : c;
 }
 
+// Video > Picture > CRT filter (Config::crt_filter, video_crt.h): the level's
+// column mask, read by the scanout line by line (frank_line_t.mask), and its
+// colour mix (frank_video_set_colour_mix).  From core 0, live.
+#include "video_crt.h"
+extern volatile uint8_t video_crt_mask;
+void video_set_crt(int level);
+
 // Start scanout. Call on the core that will own the DMA IRQ (core 1).  HDMI also
 // carries the sound in its data islands when Audio > Output is HDMI (audio_out.c).
 void video_start(const amiga_row_t *framebuffer);

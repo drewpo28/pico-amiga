@@ -44,6 +44,7 @@ bool     Config::disk_led     = true;
 bool     Config::frame_skip   = true;
 uint8_t  Config::vga_colour   = 0;
 uint8_t  Config::scanlines    = 0;
+uint8_t  Config::crt_filter   = 0;
 uint8_t  Config::audio_filter = 0;
 uint8_t  Config::stereo_sep   = 100;
 uint8_t  Config::drive_sound  = 0;
@@ -225,6 +226,8 @@ void Config::load() {
     nvs_get_b  ("sd_high_speed", sd_high_speed, sts);
     nvs_get_u8 ("scanlines",     scanlines,    sts);
     if (scanlines > 2) scanlines = 0;
+    nvs_get_u8 ("crt_filter",    crt_filter,   sts);
+    if (crt_filter > 6) crt_filter = 0;
     nvs_get_u8 ("audio_filter",  audio_filter, sts);
     if (audio_filter > 3) audio_filter = 0;
     nvs_get_u8 ("stereo_sep",    stereo_sep,   sts);
@@ -338,6 +341,7 @@ bool Config::save() {
     nvs_set_i(buf, "vga_colour",    vga_colour);
     nvs_set_b(buf, "sd_high_speed", sd_high_speed);
     nvs_set_i(buf, "scanlines",     scanlines);
+    nvs_set_i(buf, "crt_filter",    crt_filter);
     nvs_set_i(buf, "audio_filter",  audio_filter);
     nvs_set_i(buf, "stereo_sep",    stereo_sep);
     nvs_set_i(buf, "drive_sound",   drive_sound);

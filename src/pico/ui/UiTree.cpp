@@ -146,6 +146,12 @@ static const Option opt_vga_colour[] = {
 static const Option opt_scanlines[] = {
     { "Off", 0 }, { "Light (3/4)", 1, "Light" }, { "Dark (1/2)", 2, "Dark" },
 };
+// Video > Picture > CRT filter (video_crt.h), pico-speccy's levels: a tube's
+// colours with a soft mask over four columns, or with a two-column grille.
+static const Option opt_crt[] = {
+    { "Off", 0 }, { "Soft", 1 }, { "Medium", 2 }, { "Strong", 3 },
+    { "Grille soft", 4 }, { "Grille medium", 5, "Grille med" }, { "Grille hard", 6 },
+};
 // Audio > Filter (paula.c): Auto picks the machine's own.
 static const Option opt_audio_filter[] = {
     { "Auto (the machine's)", 0, "Auto" }, { "A500 (4.4 kHz + LED)", 1, "A500" },
@@ -1101,6 +1107,7 @@ static const Node kVideo[] = {
     NM_RADIO  (NM_IND "Position", SET_HPOS, opt_hpos, nullptr),
     NM_BOOL   (NM_IND "Vertical centring", SET_VCENTRE, nullptr),
     NM_RADIO  (NM_IND "Scanlines", SET_SCANLINES, opt_scanlines, nullptr),
+    NM_RADIO  (NM_IND "CRT filter", SET_CRT_FILTER, opt_crt, nullptr),
     NM_BOOL   (NM_IND "Drive icon", SET_DISK_LED, nullptr),
     NM_BOOL   (NM_IND "Skip frames when late", SET_FRAME_SKIP, nullptr),
 };

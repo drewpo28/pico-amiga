@@ -321,6 +321,17 @@ static int describeOther(uint16_t setting, int32_t v, DescLine* out, int max) {
             n = rule(out, n, max, "twice, the same");
         }
         break;
+    case SET_CRT_FILTER:
+        if (!v) {
+            n = rule(out, n, max, "The picture as it is");
+        } else {
+            n = rule(out, n, max, "A tube's colours and");
+            n = rule(out, n, max, v <= 3 ? "soft phosphor stripes" : "a two-column grille");
+            n = rule(out, n, max, "With Scanlines: a dot");
+            n = rule(out, n, max, "mask. Darker; costs");
+            n = rule(out, n, max, "the video core time");
+        }
+        break;
     case SET_AUDIO_FILTER:
         switch (v) {
         case 0: n = rule(out, n, max, "The A500's on A500,");

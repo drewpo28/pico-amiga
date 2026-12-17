@@ -55,6 +55,9 @@ set(FRANK_VGA_BACKEND pio CACHE STRING "MURR VGA back-end (pico-amiga: PIO)" FOR
 # Its line renderer (SRAM: PICO_DV's heap is the floor) for our lines only:
 # PAL8 / PAL4 at x1, RGB444 at x2, no PWM.
 add_compile_definitions(FRANK_PIO_VIDEO=0 FRANK_VGA_FORMATS=7 FRANK_VGA_SCALES=3 FRANK_VGA_SCAN_PWM=0)
+# Video > Picture > CRT filter: the lines' column mask and the colour mix
+# (frank_line_t.mask, frank_video_set_colour_mix: SRAM by back-end, docs/notes/board.md).
+add_compile_definitions(FRANK_VIDEO_MASK=1)
 if(VIDEO STREQUAL "PIO")
     set(FRANK_HDMI_BACKEND lut CACHE STRING "MURR HDMI back-end (pico-amiga: the LUT on PIO pins)" FORCE)
     # The LUT at the old video_pio.c's size (PICO_DV's heap is the floor, check-release.sh):
