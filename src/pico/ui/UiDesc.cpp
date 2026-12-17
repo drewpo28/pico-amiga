@@ -361,9 +361,10 @@ static int describeOther(uint16_t setting, int32_t v, DescLine* out, int max) {
         break;
     case SET_DRIVE_SOUND:
         if (v) {
-            n = rule(out, n, max, "Head steps click, the");
-            n = rule(out, n, max, "motor hums, as the");
-            n = rule(out, n, max, "drive did; silent in warp");
+            n = rule(out, n, max, "Floppy steps click, its");
+            n = rule(out, n, max, "motor hums; a hard");
+            n = rule(out, n, max, "disk's heads tick;");
+            n = rule(out, n, max, "silent in warp");
         } else {
             n = rule(out, n, max, "The drives are silent");
         }

@@ -45,6 +45,7 @@ typedef struct {
     uint16_t cyls_def;
     uint8_t  heads_def, spt_def;
     uint8_t  heads, spt;           // the current translation (INITIALIZE DEVICE PARAMETERS; snapshots)
+    uint32_t snd_cyl;              // where the heads are, for their noise (floppy_sound_hd)
 } drive_t;
 static drive_t drv[2];             // master, slave
 
@@ -144,9 +145,20 @@ static void vrdb_block(const drive_t *d, uint32_t n, uint8_t *b) {
 }
 
 // ---- blocks ------------------------------------------------------------------------
+// The heads' noise: a block on another cylinder than the last one's.  Not the
+// geometry's cylinders (16 x 63 is a translation, half a megabyte each: a
+// small image would be silent) but 64 KB ones, as a drive of the time had.
+static void heads_to(drive_t *d, uint32_t lba) {
+    const uint32_t cyl = lba >> 7;
+    if (cyl == d->snd_cyl) return;
+    floppy_sound_hd(cyl > d->snd_cyl ? cyl - d->snd_cyl : d->snd_cyl - cyl);
+    d->snd_cyl = cyl;
+}
+
 static bool read_block(uint32_t lba, uint8_t *b) {
     act_op = 1; act_lba = lba; act_frame = A.frame; act_rd++;
-    const drive_t *d = sel();
+    drive_t *d = sel();
+    heads_to(d, lba);
     if (lba < d->voff) { vrdb_block(d, lba, b); return true; }
     lba -= d->voff;
     if (lba >= d->img_blocks) { memset(b, 0, 512); return true; }
@@ -155,7 +167,8 @@ static bool read_block(uint32_t lba, uint8_t *b) {
 
 static bool write_block(uint32_t lba, const uint8_t *b) {
     act_op = 2; act_lba = lba; act_frame = A.frame; act_wr++;
-    const drive_t *d = sel();
+    drive_t *d = sel();
+    heads_to(d, lba);
     if (lba < d->voff) return true;
     lba -= d->voff;
     if (lba >= d->img_blocks) return false;

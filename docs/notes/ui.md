@@ -79,7 +79,8 @@
   _drive_sound, settings_apply_sound): the core's output stage in paula.c, integer
   (Q14) at 31300 Hz; the LED filter follows CIA-A PRA bit 1 (cia_led). Auto =
   the A500's (RC 4.4 kHz + LED) on OCS/ECS, the A1200's (LED only) on AGA. The
-  drive's noise is synthesized in floppy.c (no samples). The bench has `--filter
+  drives' noise is synthesized in floppy.c (no samples): the floppy's steps and
+  motor, the hard disk's heads (ide.c, a block on another cylinder). The CD is silent. The bench has `--filter
   --sep --drive-sound --floppy-speed`.
 - Devices > Floppy drives > Speed (Config::floppy_speed, amiga_set_floppy_speed:
   1/2/4/8, the old FLOPPY_TURBO 4 is the default) and Warp while loading

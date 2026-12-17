@@ -329,6 +329,7 @@ void     floppy_insert(int drive, const amiga_disk_t *d);
 void     floppy_eject(int drive);
 void     floppy_set_drives(int n);
 void     floppy_status(amiga_floppy_t *st);
+void     floppy_sound_hd(uint32_t cyls);            // ide.c: the heads moved that many cylinders
 int32_t  floppy_sound(void);                        // per output sample (paula.c): the drive's noise, 0 when off
 
 // ---- battery clock (rtc.c) ---------------------------------------------------
