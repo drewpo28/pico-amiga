@@ -75,7 +75,7 @@ if(VIDEO STREQUAL "PIO")
 endif()
 add_subdirectory(${MURR_SUBMODULE} murr)
 
-set(PORT_VERSION "0.1.1")
+set(PORT_VERSION "0.1.2")
 set(ROOT ${CMAKE_CURRENT_LIST_DIR})
 include(cmake/amiga_core.cmake)
 # The CPU's memory callbacks run in RAM (.time_critical.* is copied to SRAM).
